@@ -1,0 +1,36 @@
+import { prisma } from "@/lib/db"
+import { getCurrentSession } from "@/lib/utils"
+import { FeeCollectionClient } from "@/components/fee-collection-client"
+
+export const dynamic = "force-dynamic"
+
+export default async function FeesPage() {
+  const session = getCurrentSession()
+  
+  // Fetch all active students in the current session
+  const students = await prisma.student.findMany({
+    where: { 
+      session,
+      isActive: true
+    },
+    include: {
+      payments: {
+        orderBy: { createdAt: 'asc' }
+      }
+    },
+    orderBy: { name: 'asc' }
+  })
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Fee Collection</h1>
+        <p className="text-muted-foreground mt-2">
+          Manage student fees, record payments, and view monthly fee status.
+        </p>
+      </div>
+      
+      <FeeCollectionClient students={students} />
+    </div>
+  )
+}

@@ -1,0 +1,51 @@
+import { prisma } from "@/lib/db"
+import { getCurrentSession } from "@/lib/utils"
+import { ServicesClient } from "@/components/services-client"
+
+export const dynamic = "force-dynamic"
+
+export default async function ServicesPage() {
+  const session = getCurrentSession()
+  
+  const cctvStudents = await prisma.cCTVStudent.findMany({
+    include: {
+      student: true,
+      payments: { where: { session } }
+    },
+    orderBy: { student: { name: 'asc' } }
+  })
+
+  const dayCareStudents = await prisma.dayCareStudent.findMany({
+    include: {
+      student: true,
+      payments: { where: { session } }
+    },
+    orderBy: { student: { name: 'asc' } }
+  })
+
+  const allActiveStudents = await prisma.student.findMany({
+    where: { session, isActive: true },
+    orderBy: { name: 'asc' }
+  })
+
+  const availableCCTVStudents = allActiveStudents.filter(s => !cctvStudents.some(c => c.studentId === s.id))
+  const availableDayCareStudents = allActiveStudents.filter(s => !dayCareStudents.some(d => d.studentId === s.id))
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Services Management</h1>
+        <p className="text-muted-foreground mt-2">
+          Manage CCTV and Day Care enrollments and payments.
+        </p>
+      </div>
+      
+      <ServicesClient 
+        cctvStudents={cctvStudents}
+        dayCareStudents={dayCareStudents}
+        availableCCTVStudents={availableCCTVStudents}
+        availableDayCareStudents={availableDayCareStudents}
+      />
+    </div>
+  )
+}

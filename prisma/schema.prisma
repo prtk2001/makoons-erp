@@ -1,0 +1,166 @@
+// Prisma schema for Makoons School ERP
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Student {
+  id               Int       @id @default(autoincrement())
+  name             String
+  parentName       String
+  dob              String?
+  registrationDate String?
+  contact          String?
+  address          String?
+  class            String    // Toddler, Play Group, Nursery, Jr KG, Sr KG
+  session          String    // e.g. 2026-27
+  isActive         Boolean   @default(true)
+
+  registrationFee  Float     @default(0)
+  annualFee        Float     @default(0)
+  annualFeePaid    Float     @default(0)
+  monthlyFee       Float     @default(0)
+
+  payments         Payment[]
+  transportInfo    TransportStudent?
+  cctvInfo         CCTVStudent?
+  dayCareInfo      DayCareStudent?
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model Payment {
+  id         Int      @id @default(autoincrement())
+  studentId  Int
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  receiptNo  String?
+  date       String
+  feeType    String   // registration, annual, monthly, summer_uniform, winter_uniform
+  month      String?  // April, May, ... March (for monthly fees)
+  amount     Float
+  session    String
+
+  createdAt  DateTime @default(now())
+}
+
+model TransportStudent {
+  id         Int      @id @default(autoincrement())
+  studentId  Int      @unique
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  route      String?
+  monthlyFee Float
+  startDate  String?
+
+  payments   TransportPayment[]
+}
+
+model TransportPayment {
+  id                 Int              @id @default(autoincrement())
+  transportStudentId Int
+  transportStudent   TransportStudent @relation(fields: [transportStudentId], references: [id], onDelete: Cascade)
+  month              String
+  amountReceived     Float
+  balance            Float
+  session            String
+  receiptNo          String?
+  date               String?
+
+  createdAt          DateTime @default(now())
+}
+
+model CCTVStudent {
+  id          Int      @id @default(autoincrement())
+  studentId   Int      @unique
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  installDate String?
+  monthlyRate Float
+
+  payments    CCTVPayment[]
+}
+
+model CCTVPayment {
+  id             Int         @id @default(autoincrement())
+  cctvStudentId  Int
+  cctvStudent    CCTVStudent @relation(fields: [cctvStudentId], references: [id], onDelete: Cascade)
+  month          String
+  amountReceived Float
+  balance        Float
+  session        String
+
+  createdAt      DateTime @default(now())
+}
+
+model DayCareStudent {
+  id          Int      @id @default(autoincrement())
+  studentId   Int      @unique
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  monthlyRate Float
+
+  payments    DayCarePayment[]
+}
+
+model DayCarePayment {
+  id               Int            @id @default(autoincrement())
+  dayCareStudentId Int
+  dayCareStudent   DayCareStudent @relation(fields: [dayCareStudentId], references: [id], onDelete: Cascade)
+  month            String
+  amountReceived   Float
+  balance          Float
+  session          String
+
+  createdAt        DateTime @default(now())
+}
+
+model Expense {
+  id           Int      @id @default(autoincrement())
+  type         String   // fixed, one_time
+  category     String
+  description  String?
+  amount       Float
+  actualAmount Float?
+  month        String?
+  session      String
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Staff {
+  id         Int      @id @default(autoincrement())
+  name       String
+  role       String
+  salary     Float
+  perDayRate Float
+
+  attendance StaffAttendance[]
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model StaffAttendance {
+  id          Int      @id @default(autoincrement())
+  staffId     Int
+  staff       Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  month       String
+  daysPresent Int
+  totalDays   Int
+  salaryPaid  Float
+  advancePaid Float   @default(0)
+  session     String
+
+  createdAt   DateTime @default(now())
+}
+
+model Settings {
+  id             Int    @id @default(autoincrement())
+  currentSession String @default("2026-27")
+  schoolName     String @default("Makoons")
+  sessionStart   String @default("April")
+  sessionEnd     String @default("March")
+}

@@ -1,0 +1,123 @@
+"use server";
+
+import { prisma } from "@/lib/db";
+import { getCurrentSession } from "@/lib/utils";
+import { revalidatePath } from "next/cache";
+
+export async function addStudent(formData: FormData) {
+  const name = formData.get("name") as string;
+  const parentName = formData.get("parentName") as string;
+  const dob = formData.get("dob") as string;
+  const contact = formData.get("contact") as string;
+  const address = formData.get("address") as string;
+  const studentClass = formData.get("class") as string;
+  const registrationFee = parseFloat(formData.get("registrationFee") as string) || 0;
+  const annualFee = parseFloat(formData.get("annualFee") as string) || 0;
+  const monthlyFee = parseFloat(formData.get("monthlyFee") as string) || 0;
+
+  const session = getCurrentSession();
+  const registrationDate = new Date().toISOString();
+
+  // Create student
+  const student = await prisma.student.create({
+    data: {
+      name,
+      parentName,
+      dob: dob || null,
+      contact: contact || null,
+      address: address || null,
+      class: studentClass,
+      session,
+      registrationDate,
+      registrationFee,
+      annualFee,
+      monthlyFee,
+    },
+  });
+
+  // If registration fee > 0, generate initial payment receipt
+  if (registrationFee > 0) {
+    // Determine max receipt No for session
+    const latestPayment = await prisma.payment.findFirst({
+      where: { session },
+      orderBy: { id: "desc" }, // fallback if receipt no logic is complex
+    });
+
+    let nextNumber = 1;
+    if (latestPayment && latestPayment.receiptNo) {
+      const parts = latestPayment.receiptNo.split('-');
+      if (parts.length > 1) {
+        const numPart = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(numPart)) {
+          nextNumber = numPart + 1;
+        }
+      }
+    }
+    const sessionPrefix = session.substring(2).replace("-", ""); // e.g. 2026-27 -> 2627
+    const receiptNo = `${sessionPrefix}-${nextNumber.toString().padStart(3, '0')}`;
+
+    await prisma.payment.create({
+      data: {
+        studentId: student.id,
+        amount: registrationFee,
+        feeType: "registration",
+        date: registrationDate,
+        session,
+        receiptNo,
+      }
+    });
+  }
+
+  revalidatePath("/students");
+  revalidatePath("/");
+  return student;
+}
+
+export async function updateStudent(id: number, formData: FormData) {
+  const name = formData.get("name") as string;
+  const parentName = formData.get("parentName") as string;
+  const dob = formData.get("dob") as string;
+  const contact = formData.get("contact") as string;
+  const address = formData.get("address") as string;
+  const studentClass = formData.get("class") as string;
+  
+  // Note: Fees should generally be updated through specific fee actions or adjusted carefully, but we'll allow it here.
+  const annualFeeStr = formData.get("annualFee");
+  const monthlyFeeStr = formData.get("monthlyFee");
+  const isActive = formData.get("isActive") === "true";
+
+  const dataToUpdate: any = {
+    name,
+    parentName,
+    dob: dob || null,
+    contact: contact || null,
+    address: address || null,
+    class: studentClass,
+    isActive,
+  };
+
+  if (annualFeeStr) {
+    dataToUpdate.annualFee = parseFloat(annualFeeStr as string) || 0;
+  }
+  if (monthlyFeeStr) {
+    dataToUpdate.monthlyFee = parseFloat(monthlyFeeStr as string) || 0;
+  }
+
+  await prisma.student.update({
+    where: { id },
+    data: dataToUpdate,
+  });
+
+  revalidatePath("/students");
+  revalidatePath(`/students/${id}`);
+  revalidatePath("/");
+}
+
+export async function deleteStudent(id: number) {
+  await prisma.student.delete({
+    where: { id }
+  });
+
+  revalidatePath("/students");
+  revalidatePath("/");
+}

@@ -1,0 +1,280 @@
+"use client"
+
+import { useState, useMemo } from "react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { formatCurrency, formatDate, MONTHS, FEE_TYPES } from "@/lib/utils"
+import { recordPayment } from "@/app/fees/actions"
+
+type StudentWithPayments = any // Type appropriately based on Prisma structure
+
+export function FeeCollectionClient({ students }: { students: StudentWithPayments[] }) {
+  const [search, setSearch] = useState("")
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
+  const [feeType, setFeeType] = useState<string>("monthly")
+  const [amount, setAmount] = useState<string>("")
+  const [month, setMonth] = useState<string>(MONTHS[0])
+  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0])
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const filteredStudents = useMemo(() => {
+    if (!search.trim()) return students.slice(0, 5) // Show top 5 by default
+    const lowerSearch = search.toLowerCase()
+    return students.filter(s => s.name.toLowerCase().includes(lowerSearch) || s.parentName.toLowerCase().includes(lowerSearch)).slice(0, 10)
+  }, [search, students])
+
+  const student = students.find(s => s.id === selectedStudentId)
+
+  // Calculate grid state
+  const monthlyPayments = useMemo(() => {
+    if (!student) return []
+    return student.payments.filter((p: any) => p.feeType === 'monthly')
+  }, [student])
+
+  const paidMonths = new Set(monthlyPayments.map((p: any) => p.month))
+
+  const handleFeeTypeChange = (val: string) => {
+    setFeeType(val)
+    if (student) {
+      if (val === 'registration') setAmount(student.registrationFee.toString())
+      else if (val === 'annual') setAmount((student.annualFee - student.annualFeePaid).toString())
+      else if (val === 'monthly') setAmount(student.monthlyFee.toString())
+      else setAmount("")
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!student) return
+    setIsSubmitting(true)
+    const formData = new FormData()
+    formData.append("studentId", student.id.toString())
+    formData.append("feeType", feeType)
+    if (feeType === 'monthly') formData.append("month", month)
+    formData.append("amount", amount)
+    formData.append("date", date)
+    
+    await recordPayment(formData)
+    setIsSubmitting(false)
+    setAmount("")
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Select Student</CardTitle>
+          <CardDescription>Search by student or parent name</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex gap-4">
+            <div className="flex-1">
+              <Input
+                placeholder="Search..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+          
+          {search && (
+            <div className="mt-4 border rounded-md divide-y overflow-hidden max-h-64 overflow-y-auto">
+              {filteredStudents.map(s => (
+                <div 
+                  key={s.id} 
+                  className={`p-3 cursor-pointer hover:bg-slate-50 transition-colors ${selectedStudentId === s.id ? 'bg-primary-50 border-l-4 border-primary-600' : ''}`}
+                  onClick={() => setSelectedStudentId(s.id)}
+                >
+                  <div className="font-medium">{s.name}</div>
+                  <div className="text-sm text-muted-foreground">{s.class} • Parent: {s.parentName}</div>
+                </div>
+              ))}
+              {filteredStudents.length === 0 && (
+                <div className="p-4 text-center text-muted-foreground">No students found</div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {student && (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card className="bg-gradient-to-br from-blue-50 to-blue-100/50">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-blue-800">Registration Fee</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{formatCurrency(student.registrationFee)}</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-gradient-to-br from-indigo-50 to-indigo-100/50">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-indigo-800">Annual Fee</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{formatCurrency(student.annualFeePaid)} / {formatCurrency(student.annualFee)}</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-gradient-to-br from-emerald-50 to-emerald-100/50">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-emerald-800">Monthly Fee</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{formatCurrency(student.monthlyFee)}</div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Monthly Fee Grid (Apr - Mar)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+                {MONTHS.map(m => {
+                  const isPaid = paidMonths.has(m)
+                  return (
+                    <div 
+                      key={m} 
+                      className={`p-3 rounded-lg border flex flex-col items-center justify-center gap-1 ${
+                        isPaid ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      <span className="text-sm font-medium">{m.substring(0, 3)}</span>
+                      {isPaid ? (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      ) : (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Record Payment</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Fee Type</Label>
+                    <Select value={feeType} onValueChange={handleFeeTypeChange}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FEE_TYPES.map(t => (
+                          <SelectItem key={t} value={t}>
+                            {t.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  {feeType === 'monthly' && (
+                    <div className="space-y-2">
+                      <Label>Month</Label>
+                      <Select value={month} onValueChange={setMonth}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select month" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {MONTHS.filter(m => !paidMonths.has(m)).map(m => (
+                            <SelectItem key={m} value={m}>{m}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <Label>Amount</Label>
+                    <Input 
+                      type="number" 
+                      required 
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Date</Label>
+                    <Input 
+                      type="date" 
+                      required 
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+                
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Recording..." : "Record Payment"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Recent Payments</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="border rounded-md overflow-hidden">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-50 text-slate-700">
+                    <tr>
+                      <th className="px-4 py-3">Receipt</th>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3">Month</th>
+                      <th className="px-4 py-3">Amount</th>
+                      <th className="px-4 py-3 text-center">Receipt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {student.payments.slice().reverse().map((p: any) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-3 font-medium">{p.receiptNo}</td>
+                        <td className="px-4 py-3">{formatDate(p.date)}</td>
+                        <td className="px-4 py-3 capitalize">{p.feeType.replace('_', ' ')}</td>
+                        <td className="px-4 py-3">{p.month || '-'}</td>
+                        <td className="px-4 py-3 font-medium text-emerald-600">{formatCurrency(p.amount)}</td>
+                        <td className="px-4 py-3 text-center">
+                          <a
+                            href={`/api/receipt/${p.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-800 bg-primary-50 px-2 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
+                          >
+                            🖨️ Print
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                    {student.payments.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">
+                          No payments recorded
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </div>
+  )
+}

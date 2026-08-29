@@ -1,0 +1,44 @@
+import { prisma } from "@/lib/db"
+import { getCurrentSession } from "@/lib/utils"
+import { TransportClient } from "@/components/transport-client"
+
+export const dynamic = "force-dynamic"
+
+export default async function TransportPage() {
+  const session = getCurrentSession()
+  
+  const transportStudents = await prisma.transportStudent.findMany({
+    include: {
+      student: true,
+      payments: {
+        where: { session }
+      }
+    },
+    orderBy: { student: { name: 'asc' } }
+  })
+
+  const availableStudents = await prisma.student.findMany({
+    where: { 
+      session,
+      isActive: true,
+      transportInfo: null
+    },
+    orderBy: { name: 'asc' }
+  })
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Transport Management</h1>
+        <p className="text-muted-foreground mt-2">
+          Manage transport routes, fees, and monthly payments for students.
+        </p>
+      </div>
+      
+      <TransportClient 
+        transportStudents={transportStudents} 
+        availableStudents={availableStudents} 
+      />
+    </div>
+  )
+}
