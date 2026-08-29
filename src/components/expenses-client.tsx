@@ -63,7 +63,7 @@ export default function ExpensesClient({ initialExpenses }: { initialExpenses: a
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Fixed Monthly</CardTitle>
@@ -90,11 +90,11 @@ export default function ExpensesClient({ initialExpenses }: { initialExpenses: a
         </Card>
       </div>
 
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-2xl font-semibold">Expense Records</h2>
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button className="w-full sm:w-auto">
               <PlusCircle className="w-4 h-4 mr-2" /> Add Expense
             </Button>
           </DialogTrigger>
@@ -156,13 +156,42 @@ export default function ExpensesClient({ initialExpenses }: { initialExpenses: a
         </Dialog>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
             <CardTitle>Fixed Monthly Expenses</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="space-y-3 md:hidden">
+              {fixedExpenses.map((exp) => (
+                <div key={exp.id} className="rounded-lg border bg-white p-4 space-y-2">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="font-semibold">{exp.category}</div>
+                      <div className="text-sm text-muted-foreground">{exp.month}</div>
+                    </div>
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(exp.id)}>
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </Button>
+                  </div>
+                  <div className="flex justify-between text-sm pt-2 border-t">
+                    <span className="text-muted-foreground">Budgeted:</span>
+                    <span className="font-medium">{formatCurrency(exp.amount)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Actual:</span>
+                    <span className="font-medium">{formatCurrency(exp.actualAmount || 0)}</span>
+                  </div>
+                </div>
+              ))}
+              {fixedExpenses.length === 0 && (
+                <div className="py-4 text-center text-muted-foreground text-sm">No fixed expenses found.</div>
+              )}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left">
@@ -203,7 +232,34 @@ export default function ExpensesClient({ initialExpenses }: { initialExpenses: a
             <CardTitle>One-Time Expenses</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="space-y-3 md:hidden">
+              {oneTimeExpenses.map((exp) => (
+                <div key={exp.id} className="rounded-lg border bg-white p-4 space-y-2">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="font-semibold">{exp.category}</div>
+                      {exp.description && (
+                        <div className="text-sm text-muted-foreground">{exp.description}</div>
+                      )}
+                    </div>
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(exp.id)}>
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </Button>
+                  </div>
+                  <div className="flex justify-between text-sm pt-2 border-t">
+                    <span className="text-muted-foreground">Amount:</span>
+                    <span className="font-medium">{formatCurrency(exp.amount)}</span>
+                  </div>
+                </div>
+              ))}
+              {oneTimeExpenses.length === 0 && (
+                <div className="py-4 text-center text-muted-foreground text-sm">No one-time expenses found.</div>
+              )}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left">

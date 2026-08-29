@@ -67,11 +67,11 @@ export function TransportClient({ transportStudents, availableStudents }: Props)
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-xl font-semibold">Active Transport Students</h2>
         <Dialog>
           <DialogTrigger asChild>
-            <Button>Add Student to Transport</Button>
+            <Button className="w-full sm:w-auto">Add Student to Transport</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -113,7 +113,7 @@ export function TransportClient({ transportStudents, availableStudents }: Props)
         {transportStudents.map(ts => (
           <Card key={ts.id} className="overflow-hidden">
             <div 
-              className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors"
+              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 transition-colors"
               onClick={() => setExpandedId(expandedId === ts.id ? null : ts.id)}
             >
               <div>
@@ -122,8 +122,8 @@ export function TransportClient({ transportStudents, availableStudents }: Props)
                   Parent: {ts.student.parentName} | Class: {ts.student.class} | Route: {ts.route}
                 </div>
               </div>
-              <div className="flex items-center gap-4">
-                <div className="text-right">
+              <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
+                <div className="text-left sm:text-right">
                   <div className="font-bold text-primary-600">{formatCurrency(ts.monthlyFee)}</div>
                   <div className="text-xs text-muted-foreground">per month</div>
                 </div>
@@ -164,8 +164,8 @@ export function TransportClient({ transportStudents, availableStudents }: Props)
 
                 <div className="bg-white p-4 rounded border">
                   <h4 className="font-medium mb-3">Record Payment</h4>
-                  <form onSubmit={(e) => handlePayment(e, ts.id)} className="flex flex-wrap items-end gap-3">
-                    <div className="w-32">
+                  <form onSubmit={(e) => handlePayment(e, ts.id)} className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-end gap-3">
+                    <div className="w-full sm:w-32">
                       <Label className="mb-1 block text-xs">Month</Label>
                       <Select value={payMonth} onValueChange={setPayMonth}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
@@ -174,19 +174,19 @@ export function TransportClient({ transportStudents, availableStudents }: Props)
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="w-32">
+                    <div className="w-full sm:w-32">
                       <Label className="mb-1 block text-xs">Received</Label>
                       <Input type="number" required value={payAmount} onChange={e => setPayAmount(e.target.value)} />
                     </div>
-                    <div className="w-32">
+                    <div className="w-full sm:w-32">
                       <Label className="mb-1 block text-xs">Balance</Label>
                       <Input type="number" required value={payBalance} onChange={e => setPayBalance(e.target.value)} />
                     </div>
-                    <div className="w-40">
+                    <div className="w-full sm:w-40">
                       <Label className="mb-1 block text-xs">Date</Label>
                       <Input type="date" required value={payDate} onChange={e => setPayDate(e.target.value)} />
                     </div>
-                    <Button type="submit" disabled={isPaying}>Record</Button>
+                    <Button type="submit" disabled={isPaying} className="w-full sm:w-auto">Record</Button>
                   </form>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,8 @@ import {
   Download,
   Settings,
   GraduationCap,
+  Menu,
+  X,
 } from "lucide-react";
 
 const navigation = [
@@ -31,18 +33,44 @@ const navigation = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [isOpen, setIsOpen] = useState(false);
 
-  return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-white border-r border-gray-200">
+  // Close sidebar on route change (mobile)
+  useEffect(() => {
+    setIsOpen(false);
+  }, [pathname]);
+
+  // Prevent body scroll when sidebar is open on mobile
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isOpen]);
+
+  const sidebarContent = (
+    <>
       {/* Logo / School Name */}
       <div className="flex h-16 items-center gap-3 border-b border-gray-200 px-6">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-white">
           <GraduationCap className="h-5 w-5" />
         </div>
-        <div>
+        <div className="flex-1">
           <h1 className="text-lg font-bold text-gray-900">Makoons</h1>
           <p className="text-xs text-gray-500">School Management</p>
         </div>
+        {/* Close button - mobile only */}
+        <button
+          onClick={() => setIsOpen(false)}
+          className="md:hidden p-1 rounded-lg hover:bg-gray-100 transition-colors"
+          aria-label="Close menu"
+        >
+          <X className="h-5 w-5 text-gray-500" />
+        </button>
       </div>
 
       {/* Navigation */}
@@ -83,6 +111,44 @@ export function Sidebar() {
           <p className="text-sm font-semibold text-primary-700">2026-27</p>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile top bar with hamburger */}
+      <div className="md:hidden fixed top-0 left-0 right-0 z-30 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4">
+        <button
+          onClick={() => setIsOpen(true)}
+          className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+          aria-label="Open menu"
+        >
+          <Menu className="h-5 w-5 text-gray-700" />
+        </button>
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-white">
+          <GraduationCap className="h-4 w-4" />
+        </div>
+        <h1 className="text-base font-bold text-gray-900">Makoons</h1>
+      </div>
+
+      {/* Mobile overlay backdrop */}
+      {isOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 bg-black/50 transition-opacity"
+          onClick={() => setIsOpen(false)}
+        />
+      )}
+
+      {/* Sidebar - desktop: always visible, mobile: slide-in overlay */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-white border-r border-gray-200 transition-transform duration-200 ease-in-out",
+          "md:translate-x-0 md:z-40",
+          isOpen ? "translate-x-0" : "-translate-x-full"
+        )}
+      >
+        {sidebarContent}
+      </aside>
+    </>
   );
 }

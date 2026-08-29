@@ -25,6 +25,9 @@ model Student {
   annualFeePaid    Float     @default(0)
   monthlyFee       Float     @default(0)
 
+  feeWaiver        Boolean   @default(false)
+  feeWaiverNote    String?
+
   payments         Payment[]
   transportInfo    TransportStudent?
   cctvInfo         CCTVStudent?

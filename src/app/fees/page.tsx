@@ -22,10 +22,10 @@ export default async function FeesPage() {
   })
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-4 md:space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Fee Collection</h1>
-        <p className="text-muted-foreground mt-2">
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">Fee Collection</h1>
+        <p className="text-muted-foreground mt-1 md:mt-2 text-sm md:text-base">
           Manage student fees, record payments, and view monthly fee status.
         </p>
       </div>

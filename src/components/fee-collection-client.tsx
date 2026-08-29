@@ -102,7 +102,7 @@ export function FeeCollectionClient({ students }: { students: StudentWithPayment
 
       {student && (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="bg-gradient-to-br from-blue-50 to-blue-100/50">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-blue-800">Registration Fee</CardTitle>
@@ -134,7 +134,7 @@ export function FeeCollectionClient({ students }: { students: StudentWithPayment
               <CardTitle>Monthly Fee Grid (Apr - Mar)</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+              <div className="grid grid-cols-4 md:grid-cols-6 gap-2">
                 {MONTHS.map(m => {
                   const isPaid = paidMonths.has(m)
                   return (
@@ -163,7 +163,7 @@ export function FeeCollectionClient({ students }: { students: StudentWithPayment
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Fee Type</Label>
                     <Select value={feeType} onValueChange={handleFeeTypeChange}>
@@ -229,7 +229,35 @@ export function FeeCollectionClient({ students }: { students: StudentWithPayment
               <CardTitle>Recent Payments</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="border rounded-md overflow-hidden">
+              {/* Mobile card view */}
+              <div className="space-y-3 md:hidden">
+                {student.payments.slice().reverse().map((p: any) => (
+                  <div key={p.id} className="rounded-lg border bg-gray-50 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium capitalize">{p.feeType.replace('_', ' ')}</span>
+                      <span className="font-semibold text-emerald-600">{formatCurrency(p.amount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-gray-500">
+                      <span>{formatDate(p.date)} {p.month ? `• ${p.month}` : ''}</span>
+                      <span>#{p.receiptNo || '-'}</span>
+                    </div>
+                    <a
+                      href={`/api/receipt/${p.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 bg-primary-50 px-2 py-1 rounded border border-primary-200"
+                    >
+                      🖨️ Print
+                    </a>
+                  </div>
+                ))}
+                {student.payments.length === 0 && (
+                  <div className="text-center py-6 text-muted-foreground">No payments recorded</div>
+                )}
+              </div>
+
+              {/* Desktop table view */}
+              <div className="hidden md:block border rounded-md overflow-hidden">
                 <table className="w-full text-sm text-left">
                   <thead className="bg-slate-50 text-slate-700">
                     <tr>

@@ -32,37 +32,48 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
   const totalPayments = student.payments.reduce((acc, curr) => acc + curr.amount, 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/students">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div className="flex-1">
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight">{student.name}</h1>
-            <Badge variant={student.isActive ? "success" : "secondary"}>
-              {student.isActive ? "Active" : "Inactive"}
-            </Badge>
+    <div className="space-y-4 md:space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" asChild className="shrink-0">
+            <Link href="/students">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl md:text-3xl font-bold tracking-tight truncate">{student.name}</h1>
+              <Badge variant={student.isActive ? "success" : "secondary"}>
+                {student.isActive ? "Active" : "Inactive"}
+              </Badge>
+              {student.feeWaiver && (
+                <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
+                  Fee Waiver
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">Session: {student.session} • Class: {student.class}</p>
           </div>
-          <p className="text-muted-foreground">Session: {student.session} • Class: {student.class}</p>
         </div>
-        <StudentDetailActions student={student} />
-        <Button asChild>
-          <Link href={`/fees?student=${student.id}`}>
-            <CreditCard className="h-4 w-4 mr-2" /> Record Payment
-          </Link>
-        </Button>
+        {/* Action buttons - stack on mobile */}
+        <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
+          <StudentDetailActions student={student} />
+          <Button asChild size="sm">
+            <Link href={`/fees?student=${student.id}`}>
+              <CreditCard className="h-4 w-4 mr-2" /> Record Payment
+            </Link>
+          </Button>
+        </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-4 md:gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Student Information</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-y-4 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 text-sm">
               <div>
                 <p className="text-muted-foreground font-medium">Parent/Guardian</p>
                 <p>{student.parentName}</p>
@@ -79,10 +90,16 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                 <p className="text-muted-foreground font-medium">Registration Date</p>
                 <p>{formatDate(student.registrationDate)}</p>
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <p className="text-muted-foreground font-medium">Address</p>
                 <p>{student.address || "-"}</p>
               </div>
+              {student.feeWaiver && student.feeWaiverNote && (
+                <div className="sm:col-span-2">
+                  <p className="text-muted-foreground font-medium">Fee Waiver Note</p>
+                  <p className="text-blue-700">{student.feeWaiverNote}</p>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -126,43 +143,70 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
           {student.payments.length === 0 ? (
             <p className="text-center text-muted-foreground py-8">No payments recorded yet.</p>
           ) : (
-            <div className="border rounded-lg overflow-hidden">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-muted/50 text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Receipt #</th>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Type</th>
-                    <th className="px-4 py-3 font-medium">Month</th>
-                    <th className="px-4 py-3 font-medium text-right">Amount</th>
-                    <th className="px-4 py-3 font-medium text-center">Receipt</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {student.payments.map((payment) => (
-                    <tr key={payment.id} className="hover:bg-muted/50 transition-colors">
-                      <td className="px-4 py-3 font-medium">{payment.receiptNo || "-"}</td>
-                      <td className="px-4 py-3">{formatDate(payment.date)}</td>
-                      <td className="px-4 py-3 capitalize">{payment.feeType.replace('_', ' ')}</td>
-                      <td className="px-4 py-3">{payment.month || "-"}</td>
-                      <td className="px-4 py-3 text-right font-medium text-emerald-600">
-                        {formatCurrency(payment.amount)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <a
-                          href={`/api/receipt/${payment.id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-800 bg-primary-50 px-2 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
-                        >
-                          🖨️ Print
-                        </a>
-                      </td>
+            <>
+              {/* Mobile card view */}
+              <div className="space-y-3 md:hidden">
+                {student.payments.map((payment) => (
+                  <div key={payment.id} className="rounded-lg border bg-gray-50 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium capitalize">{payment.feeType.replace('_', ' ')}</span>
+                      <span className="font-semibold text-emerald-600">{formatCurrency(payment.amount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-gray-500">
+                      <span>{formatDate(payment.date)} {payment.month ? `• ${payment.month}` : ''}</span>
+                      <span>Receipt: {payment.receiptNo || "-"}</span>
+                    </div>
+                    <a
+                      href={`/api/receipt/${payment.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-800 bg-primary-50 px-2 py-1 rounded border border-primary-200"
+                    >
+                      🖨️ Print Receipt
+                    </a>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table view */}
+              <div className="hidden md:block border rounded-lg overflow-hidden">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Receipt #</th>
+                      <th className="px-4 py-3 font-medium">Date</th>
+                      <th className="px-4 py-3 font-medium">Type</th>
+                      <th className="px-4 py-3 font-medium">Month</th>
+                      <th className="px-4 py-3 font-medium text-right">Amount</th>
+                      <th className="px-4 py-3 font-medium text-center">Receipt</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y">
+                    {student.payments.map((payment) => (
+                      <tr key={payment.id} className="hover:bg-muted/50 transition-colors">
+                        <td className="px-4 py-3 font-medium">{payment.receiptNo || "-"}</td>
+                        <td className="px-4 py-3">{formatDate(payment.date)}</td>
+                        <td className="px-4 py-3 capitalize">{payment.feeType.replace('_', ' ')}</td>
+                        <td className="px-4 py-3">{payment.month || "-"}</td>
+                        <td className="px-4 py-3 text-right font-medium text-emerald-600">
+                          {formatCurrency(payment.amount)}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <a
+                            href={`/api/receipt/${payment.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:text-primary-800 bg-primary-50 px-2 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
+                          >
+                            🖨️ Print
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

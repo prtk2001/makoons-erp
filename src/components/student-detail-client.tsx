@@ -15,6 +15,7 @@ import { Student } from "@prisma/client";
 export function StudentDetailActions({ student }: { student: Student }) {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [showWaiverNote, setShowWaiverNote] = useState(student.feeWaiver);
   const router = useRouter();
 
   async function onEditSubmit(formData: FormData) {
@@ -32,11 +33,11 @@ export function StudentDetailActions({ student }: { student: Student }) {
     <div className="flex gap-2">
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogTrigger asChild>
-          <Button variant="outline">
-            <Edit className="h-4 w-4 mr-2" /> Edit Student
+          <Button variant="outline" size="sm">
+            <Edit className="h-4 w-4 mr-2" /> Edit
           </Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Student</DialogTitle>
             <DialogDescription>
@@ -44,7 +45,7 @@ export function StudentDetailActions({ student }: { student: Student }) {
             </DialogDescription>
           </DialogHeader>
           <form action={onEditSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Student Name *</Label>
                 <Input id="name" name="name" required defaultValue={student.name} />
@@ -55,7 +56,7 @@ export function StudentDetailActions({ student }: { student: Student }) {
               </div>
             </div>
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="dob">Date of Birth</Label>
                 <Input id="dob" name="dob" type="date" defaultValue={student.dob || ""} />
@@ -71,7 +72,7 @@ export function StudentDetailActions({ student }: { student: Student }) {
               <Input id="address" name="address" defaultValue={student.address || ""} />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="class">Class *</Label>
                 <Select name="class" required defaultValue={student.class}>
@@ -94,7 +95,7 @@ export function StudentDetailActions({ student }: { student: Student }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="annualFee">Annual Fee</Label>
                 <Input id="annualFee" name="annualFee" type="number" defaultValue={student.annualFee} min="0" />
@@ -105,8 +106,36 @@ export function StudentDetailActions({ student }: { student: Student }) {
               </div>
             </div>
 
+            {/* Fee Waiver Section */}
+            <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <input 
+                  type="checkbox" 
+                  id="feeWaiver" 
+                  name="feeWaiver" 
+                  value="true" 
+                  defaultChecked={student.feeWaiver}
+                  onChange={(e) => setShowWaiverNote(e.target.checked)}
+                />
+                <Label htmlFor="feeWaiver" className="text-blue-800 font-medium cursor-pointer">
+                  Fee Waiver / Concession
+                </Label>
+              </div>
+              {showWaiverNote && (
+                <div className="space-y-2">
+                  <Label htmlFor="feeWaiverNote" className="text-sm text-blue-700">Waiver Note (reason)</Label>
+                  <Input 
+                    id="feeWaiverNote" 
+                    name="feeWaiverNote" 
+                    placeholder="e.g. Staff child, 50% concession, Sibling discount" 
+                    defaultValue={student.feeWaiverNote || ""}
+                  />
+                </div>
+              )}
+            </div>
+
             <DialogFooter>
-              <Button type="submit">Save Changes</Button>
+              <Button type="submit" className="w-full sm:w-auto">Save Changes</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -114,7 +143,7 @@ export function StudentDetailActions({ student }: { student: Student }) {
 
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogTrigger asChild>
-          <Button variant="destructive">
+          <Button variant="destructive" size="sm">
             <Trash2 className="h-4 w-4 mr-2" /> Delete
           </Button>
         </DialogTrigger>
@@ -125,9 +154,9 @@ export function StudentDetailActions({ student }: { student: Student }) {
               This action cannot be undone. This will permanently delete <strong>{student.name}</strong>&apos;s record and all associated payments.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={onDelete}>Yes, delete student</Button>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} className="w-full sm:w-auto">Cancel</Button>
+            <Button variant="destructive" onClick={onDelete} className="w-full sm:w-auto">Yes, delete student</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

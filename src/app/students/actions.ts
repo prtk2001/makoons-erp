@@ -85,6 +85,8 @@ export async function updateStudent(id: number, formData: FormData) {
   const annualFeeStr = formData.get("annualFee");
   const monthlyFeeStr = formData.get("monthlyFee");
   const isActive = formData.get("isActive") === "true";
+  const feeWaiver = formData.get("feeWaiver") === "true";
+  const feeWaiverNote = formData.get("feeWaiverNote") as string;
 
   const dataToUpdate: any = {
     name,
@@ -94,6 +96,8 @@ export async function updateStudent(id: number, formData: FormData) {
     address: address || null,
     class: studentClass,
     isActive,
+    feeWaiver,
+    feeWaiverNote: feeWaiverNote || null,
   };
 
   if (annualFeeStr) {

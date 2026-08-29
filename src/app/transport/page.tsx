@@ -29,7 +29,7 @@ export default async function TransportPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Transport Management</h1>
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">Transport Management</h1>
         <p className="text-muted-foreground mt-2">
           Manage transport routes, fees, and monthly payments for students.
         </p>

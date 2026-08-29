@@ -93,10 +93,10 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
+      <div className="flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-4">
         <Dialog open={isStaffOpen} onOpenChange={setIsStaffOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button className="w-full sm:w-auto">
               <UserPlus className="w-4 h-4 mr-2" /> Add Staff
             </Button>
           </DialogTrigger>
@@ -131,18 +131,18 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
         {initialStaff.map((staff) => (
           <Card key={staff.id} className="overflow-hidden">
             <div 
-              className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors"
+              className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 transition-colors"
               onClick={() => setExpandedId(expandedId === staff.id ? null : staff.id)}
             >
               <div className="flex items-center gap-4">
-                {expandedId === staff.id ? <ChevronDown className="w-5 h-5 text-slate-400" /> : <ChevronRight className="w-5 h-5 text-slate-400" />}
+                {expandedId === staff.id ? <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" /> : <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />}
                 <div>
                   <h3 className="font-semibold text-lg">{staff.name}</h3>
                   <p className="text-sm text-muted-foreground">{staff.role}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-6">
-                <div className="text-right">
+              <div className="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto">
+                <div className="text-left sm:text-right">
                   <p className="font-medium">{formatCurrency(staff.salary)}</p>
                   <p className="text-xs text-muted-foreground">{formatCurrency(staff.perDayRate)}/day</p>
                 </div>
@@ -154,14 +154,14 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
 
             {expandedId === staff.id && (
               <div className="border-t bg-slate-50 p-4">
-                <div className="flex justify-between items-center mb-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
                   <h4 className="font-semibold">Attendance & Salary Details</h4>
                   <Dialog open={isAttOpen} onOpenChange={(open) => {
                     if (open) setSelectedStaff(staff);
                     setIsAttOpen(open);
                   }}>
                     <DialogTrigger asChild>
-                      <Button size="sm" variant="outline">
+                      <Button size="sm" variant="outline" className="w-full sm:w-auto">
                         <PlusCircle className="w-4 h-4 mr-2" /> Record Month
                       </Button>
                     </DialogTrigger>
@@ -176,7 +176,7 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
                             {MONTHS.map(m => <option key={m} value={m}>{m}</option>)}
                           </select>
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <Label>Total Working Days</Label>
                             <Input type="number" required value={attForm.totalDays} onChange={(e) => handleAttDaysChange(attForm.daysPresent, e.target.value)} />
@@ -186,7 +186,7 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
                             <Input type="number" step="0.5" required value={attForm.daysPresent} onChange={(e) => handleAttDaysChange(e.target.value, attForm.totalDays)} />
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <Label>Calculated Salary</Label>
                             <Input type="number" required value={attForm.salaryPaid} onChange={(e) => setAttForm({ ...attForm, salaryPaid: e.target.value })} />
@@ -202,7 +202,31 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
                   </Dialog>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* Mobile Card View */}
+                <div className="space-y-3 md:hidden">
+                  {staff.attendance.map((att: any) => (
+                    <div key={att.id} className="rounded-lg border bg-white p-4 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="font-semibold text-base">{att.month}</span>
+                        <span className="text-sm text-emerald-600 font-semibold">{formatCurrency(att.salaryPaid)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm pt-2 border-t">
+                        <span className="text-muted-foreground">Days Present / Total:</span>
+                        <span className="font-medium">{att.daysPresent} / {att.totalDays}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Advance Paid:</span>
+                        <span className="text-amber-600 font-medium">{formatCurrency(att.advancePaid)}</span>
+                      </div>
+                    </div>
+                  ))}
+                  {staff.attendance.length === 0 && (
+                    <div className="py-4 text-center text-muted-foreground text-sm">No attendance records found.</div>
+                  )}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 text-left">

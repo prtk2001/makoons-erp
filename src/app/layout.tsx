@@ -19,8 +19,9 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${inter.className} bg-gray-50`}>
         <Sidebar />
-        <main className="ml-64 min-h-screen">
-          <div className="p-6 lg:p-8">{children}</div>
+        <main className="md:ml-64 min-h-screen">
+          {/* pt-14 on mobile for the fixed top bar, normal padding on desktop */}
+          <div className="p-4 pt-18 md:p-6 md:pt-6 lg:p-8">{children}</div>
         </main>
       </body>
     </html>

@@ -1,8 +1,9 @@
 import { DashboardCharts } from "@/components/dashboard-charts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/db";
-import { CLASSES, formatCurrency, formatDate, getCurrentSession } from "@/lib/utils";
+import { CLASSES, MONTHS, formatCurrency, formatDate, getCurrentSession } from "@/lib/utils";
 import { AlertCircle, IndianRupee, TrendingDown, Users } from "lucide-react";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +27,31 @@ export default async function DashboardPage() {
 
   const students = await prisma.student.findMany({
     where: { isActive: true, session },
-    select: { annualFee: true, annualFeePaid: true }
+    select: { annualFee: true, annualFeePaid: true, monthlyFee: true, feeWaiver: true, payments: { where: { feeType: 'monthly' }, select: { month: true } } }
   });
   const feesPending = students.reduce((acc, curr) => acc + Math.max(0, curr.annualFee - curr.annualFeePaid), 0);
+
+  // Count students with pending monthly fees
+  const now = new Date();
+  const currentMonthIdx = now.getMonth();
+  const academicMonthMap: Record<number, number> = {
+    3: 0, 4: 1, 5: 2, 6: 3, 7: 4, 8: 5,
+    9: 6, 10: 7, 11: 8, 0: 9, 1: 10, 2: 11
+  };
+  const expectedMonthsPaid = (academicMonthMap[currentMonthIdx] ?? 0) + 1;
+  const expectedMonths = MONTHS.slice(0, expectedMonthsPaid) as unknown as string[];
+
+  let pendingFeeCount = 0;
+  let waiverCount = 0;
+  students.forEach(s => {
+    if (s.feeWaiver) {
+      waiverCount++;
+    } else {
+      const paidMonths = new Set(s.payments.map(p => p.month));
+      const unpaid = expectedMonths.filter(m => !paidMonths.has(m));
+      if (unpaid.length > 0) pendingFeeCount++;
+    }
+  });
 
   // Fetch chart data
   const studentsByClassRaw = await prisma.student.groupBy({
@@ -54,56 +77,82 @@ export default async function DashboardPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">Welcome to Makoons 🏫</h1>
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Welcome to Makoons 🏫</h1>
         <p className="text-muted-foreground">Session: {session}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Students</CardTitle>
-            <Users className="h-4 w-4 text-emerald-600" />
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 p-4 md:p-6">
+            <CardTitle className="text-xs md:text-sm font-medium">Total Students</CardTitle>
+            <Users className="h-4 w-4 text-emerald-600 hidden sm:block" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalStudents}</div>
+          <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
+            <div className="text-xl md:text-2xl font-bold">{totalStudents}</div>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Fees Collected</CardTitle>
-            <IndianRupee className="h-4 w-4 text-primary-600" />
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 p-4 md:p-6">
+            <CardTitle className="text-xs md:text-sm font-medium">Fees Collected</CardTitle>
+            <IndianRupee className="h-4 w-4 text-primary-600 hidden sm:block" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(feesCollected)}</div>
+          <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
+            <div className="text-xl md:text-2xl font-bold">{formatCurrency(feesCollected)}</div>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Fees Pending</CardTitle>
-            <AlertCircle className="h-4 w-4 text-amber-600" />
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 p-4 md:p-6">
+            <CardTitle className="text-xs md:text-sm font-medium">Fees Pending</CardTitle>
+            <AlertCircle className="h-4 w-4 text-amber-600 hidden sm:block" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(feesPending)}</div>
+          <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
+            <div className="text-xl md:text-2xl font-bold">{formatCurrency(feesPending)}</div>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Monthly Expenses</CardTitle>
-            <TrendingDown className="h-4 w-4 text-red-600" />
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 p-4 md:p-6">
+            <CardTitle className="text-xs md:text-sm font-medium">Monthly Expenses</CardTitle>
+            <TrendingDown className="h-4 w-4 text-red-600 hidden sm:block" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(monthlyExpenses)}</div>
+          <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
+            <div className="text-xl md:text-2xl font-bold">{formatCurrency(monthlyExpenses)}</div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Quick Status - Pending & Waiver counts */}
+      <div className="grid gap-3 grid-cols-2">
+        <Link href="/students?filter=pending" className="block">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 md:p-4 hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs md:text-sm text-amber-700 font-medium">Students with Pending Fees</p>
+                <p className="text-2xl md:text-3xl font-bold text-amber-600 mt-1">{pendingFeeCount}</p>
+              </div>
+              <AlertCircle className="h-8 w-8 text-amber-300" />
+            </div>
+          </div>
+        </Link>
+        <Link href="/students?filter=waiver" className="block">
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 md:p-4 hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs md:text-sm text-blue-700 font-medium">Fee Waiver Students</p>
+                <p className="text-2xl md:text-3xl font-bold text-blue-600 mt-1">{waiverCount}</p>
+              </div>
+              <IndianRupee className="h-8 w-8 text-blue-300" />
+            </div>
+          </div>
+        </Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         <DashboardCharts data={chartData} />
         <Card className="col-span-1">
           <CardHeader>
-            <CardTitle>Recent Payments</CardTitle>
+            <CardTitle className="text-base md:text-lg">Recent Payments</CardTitle>
             <CardDescription>Latest 10 transactions</CardDescription>
           </CardHeader>
           <CardContent>
@@ -113,13 +162,13 @@ export default async function DashboardPage() {
               ) : (
                 recentPayments.map((payment) => (
                   <div key={payment.id} className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium leading-none">{payment.student.name}</p>
-                      <p className="text-sm text-muted-foreground">
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <p className="text-sm font-medium leading-none truncate">{payment.student.name}</p>
+                      <p className="text-xs md:text-sm text-muted-foreground">
                         {payment.feeType} • {formatDate(payment.date)}
                       </p>
                     </div>
-                    <div className="font-medium text-emerald-600">
+                    <div className="font-medium text-emerald-600 text-sm ml-2 shrink-0">
                       +{formatCurrency(payment.amount)}
                     </div>
                   </div>
