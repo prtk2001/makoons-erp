@@ -32,9 +32,9 @@ export default async function ReportsPage() {
           isActive: true, monthlyFee: true, annualFee: true, annualFeePaid: true,
           feeWaiver: true, waiverType: true, waiverValue: true, waiverScope: true,
           payments: { select: { feeType: true, month: true, amount: true, date: true } },
-          transportInfo: { select: { monthlyFee: true, startDate: true, route: true, payments: { select: { month: true, amountReceived: true } } } },
-          cctvInfo: { select: { monthlyRate: true, installDate: true, payments: { select: { month: true, amountReceived: true } } } },
-          dayCareInfo: { select: { monthlyRate: true, payments: { select: { month: true, amountReceived: true } } } },
+          transportInfo: { select: { monthlyFee: true, startDate: true, route: true, waiverType: true, waiverValue: true, payments: { select: { month: true, amountReceived: true } } } },
+          cctvInfo: { select: { monthlyRate: true, installDate: true, waiverType: true, waiverValue: true, payments: { select: { month: true, amountReceived: true } } } },
+          dayCareInfo: { select: { monthlyRate: true, waiverType: true, waiverValue: true, payments: { select: { month: true, amountReceived: true } } } },
         },
         orderBy: { name: "asc" },
       }),
@@ -51,13 +51,13 @@ export default async function ReportsPage() {
   const dues = active.map((s) => {
     const fee = computeFeeStatus(s);
     const transport = s.transportInfo
-      ? serviceDues({ monthlyFee: s.transportInfo.monthlyFee, startDate: s.transportInfo.startDate, payments: s.transportInfo.payments })
+      ? serviceDues({ monthlyFee: s.transportInfo.monthlyFee, startDate: s.transportInfo.startDate, payments: s.transportInfo.payments, waiverType: s.transportInfo.waiverType, waiverValue: s.transportInfo.waiverValue })
       : null;
     const cctv = s.cctvInfo
-      ? serviceDues({ monthlyFee: s.cctvInfo.monthlyRate, startDate: s.cctvInfo.installDate, payments: s.cctvInfo.payments })
+      ? serviceDues({ monthlyFee: s.cctvInfo.monthlyRate, startDate: s.cctvInfo.installDate, payments: s.cctvInfo.payments, waiverType: s.cctvInfo.waiverType, waiverValue: s.cctvInfo.waiverValue })
       : null;
     const dayCare = s.dayCareInfo
-      ? serviceDues({ monthlyFee: s.dayCareInfo.monthlyRate, startDate: null, payments: s.dayCareInfo.payments })
+      ? serviceDues({ monthlyFee: s.dayCareInfo.monthlyRate, startDate: null, payments: s.dayCareInfo.payments, waiverType: s.dayCareInfo.waiverType, waiverValue: s.dayCareInfo.waiverValue })
       : null;
 
     return {
@@ -74,11 +74,11 @@ export default async function ReportsPage() {
         pending: fee.pendingAmount,
       },
       transport: transport && {
-        perMonth: s.transportInfo!.monthlyFee, route: s.transportInfo!.route,
+        perMonth: transport.effectiveFee, route: s.transportInfo!.route,
         unpaidMonths: transport.unpaidMonths, pending: transport.pending,
       },
-      cctv: cctv && { perMonth: s.cctvInfo!.monthlyRate, unpaidMonths: cctv.unpaidMonths, pending: cctv.pending },
-      dayCare: dayCare && { perMonth: s.dayCareInfo!.monthlyRate, unpaidMonths: dayCare.unpaidMonths, pending: dayCare.pending },
+      cctv: cctv && { perMonth: cctv.effectiveFee, unpaidMonths: cctv.unpaidMonths, pending: cctv.pending },
+      dayCare: dayCare && { perMonth: dayCare.effectiveFee, unpaidMonths: dayCare.unpaidMonths, pending: dayCare.pending },
       totalPending:
         fee.pendingAmount + (transport?.pending ?? 0) + (cctv?.pending ?? 0) + (dayCare?.pending ?? 0),
     };

@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatCurrency, MONTHS } from "@/lib/utils"
 import { addToCCTV, removeCCTV, recordCCTVPayment, addToDayCare, removeDayCare, recordDayCarePayment } from "@/app/services/actions"
+import { ServiceEditDialog } from "@/components/service-edit-dialog"
+import { serviceConcession } from "@/lib/utils"
 
 type Props = {
   cctvStudents: any[]
@@ -161,9 +163,36 @@ export function ServicesClient({ cctvStudents, dayCareStudents, availableCCTVStu
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
                 <div className="text-left sm:text-right">
-                  <div className="font-bold text-primary-600">{formatCurrency(record.monthlyRate)}</div>
-                  <div className="text-xs text-muted-foreground">per month</div>
+                  {(() => {
+                    const c = serviceConcession({ monthlyFee: record.monthlyRate, waiverType: record.waiverType, waiverValue: record.waiverValue })
+                    return c.active ? (
+                      <>
+                        <div className="font-bold text-primary-600">
+                          <span className="line-through text-slate-400 font-normal mr-1">{formatCurrency(record.monthlyRate)}</span>
+                          {formatCurrency(c.effectiveFee)}
+                        </div>
+                        <div className="text-xs text-blue-700">{c.label}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-bold text-primary-600">{formatCurrency(record.monthlyRate)}</div>
+                        <div className="text-xs text-muted-foreground">per month</div>
+                      </>
+                    )
+                  })()}
                 </div>
+                <span onClick={(e) => e.stopPropagation()}>
+                  <ServiceEditDialog
+                    kind={activeTab === 'cctv' ? 'cctv' : 'dayCare'}
+                    id={record.id}
+                    studentName={record.student.name}
+                    monthlyFee={record.monthlyRate}
+                    startDate={record.installDate}
+                    waiverType={record.waiverType}
+                    waiverValue={record.waiverValue}
+                    waiverNote={record.waiverNote}
+                  />
+                </span>
                 <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); handleRemove(record.id); }}>
                   Remove
                 </Button>

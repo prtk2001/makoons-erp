@@ -56,6 +56,22 @@ export async function removeFromTransport(id: number) {
  * Previously the only way to change a van fee was to remove the student and
  * re-add them, which cascade-deleted every payment they had made.
  */
+/**
+ * Concession fields shared by the three services. `none` clears the discount.
+ */
+function readServiceConcession(formData: FormData) {
+  const waiverType = (formData.get("waiverType") as string) || "none"
+  const raw = parseFloat(formData.get("waiverValue") as string)
+  let waiverValue = Number.isFinite(raw) && raw > 0 ? raw : 0
+  if (waiverType === "percent") waiverValue = Math.min(waiverValue, 100)
+  const active = waiverType !== "none" && waiverValue > 0
+  return {
+    waiverType: active ? waiverType : "none",
+    waiverValue: active ? waiverValue : 0,
+    waiverNote: active ? ((formData.get("waiverNote") as string) || null) : null,
+  }
+}
+
 export async function updateTransport(id: number, formData: FormData) {
   const route = (formData.get("route") as string) || null
   const monthlyFee = parseFloat(formData.get("monthlyFee") as string)
@@ -67,10 +83,13 @@ export async function updateTransport(id: number, formData: FormData) {
       route,
       monthlyFee: Number.isFinite(monthlyFee) ? monthlyFee : undefined,
       startDate,
+      ...readServiceConcession(formData),
     },
   })
 
   revalidatePath("/transport")
+  revalidatePath("/fees")
+  revalidatePath("/students")
   revalidatePath("/reports")
   revalidatePath("/")
 }

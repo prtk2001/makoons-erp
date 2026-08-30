@@ -66,14 +66,6 @@ export const CLASS_PROGRESSION: Record<string, string | null> = {
   "Day Care": "Day Care",
 };
 
-export const FEE_TYPE_LABELS: Record<string, string> = {
-  registration: "Registration",
-  annual: "Annual",
-  monthly: "Monthly",
-  summer_uniform: "Summer Uniform",
-  winter_uniform: "Winter Uniform",
-};
-
 /**
  * Index of a calendar month within the academic session (April = 0 ... March = 11).
  */
@@ -238,32 +230,72 @@ export function serviceMonthsDue(startDate: string | null | undefined, now: Date
   return from <= 0 ? due : due.slice(from);
 }
 
+/** A concession on one service's monthly rate. */
+export interface ServiceConcession {
+  waiverType?: string;  // "none" | "amount" | "percent"
+  waiverValue?: number;
+}
+
+/**
+ * What a service actually charges after its own concession. Kept separate from
+ * the tuition concession: a sibling might get free transport but pay full fees,
+ * or the other way round.
+ */
+export function serviceConcession(service: { monthlyFee: number } & ServiceConcession) {
+  const type = service.waiverType ?? "none";
+  const value = service.waiverValue ?? 0;
+  const active = type !== "none" && value > 0;
+
+  const discount = !active
+    ? 0
+    : type === "percent"
+    ? (service.monthlyFee * Math.min(value, 100)) / 100
+    : Math.min(value, service.monthlyFee);
+
+  const effectiveFee = Math.max(0, service.monthlyFee - discount);
+  return {
+    active,
+    discount,
+    effectiveFee,
+    label: active
+      ? type === "percent"
+        ? `${value}% off`
+        : `${formatCurrency(value)} off`
+      : null,
+  };
+}
+
 /**
  * Outstanding balance on a monthly service (transport, CCTV, day care).
- * Charges the monthly rate for each month the service has been running and
- * subtracts what was received in that month.
+ * Charges the effective monthly rate — after any concession — for each month
+ * the service has been running, less what was received in that month.
  */
 export function serviceDues(
   service: {
     monthlyFee: number;
     startDate?: string | null;
     payments: { month: string; amountReceived: number }[];
-  },
+  } & ServiceConcession,
   now: Date = new Date()
 ) {
   const months = serviceMonthsDue(service.startDate, now);
+  const conc = serviceConcession(service);
+  const rate = conc.effectiveFee;
+
   const received = new Map<string, number>();
   for (const p of service.payments) {
     received.set(p.month, (received.get(p.month) ?? 0) + p.amountReceived);
   }
-  const unpaidMonths = months.filter((m) => (received.get(m) ?? 0) < service.monthlyFee);
-  const expected = months.length * service.monthlyFee;
-  const collected = months.reduce((a, m) => a + Math.min(received.get(m) ?? 0, service.monthlyFee), 0);
+  const unpaidMonths = rate > 0 ? months.filter((m) => (received.get(m) ?? 0) < rate) : [];
+  const expected = months.length * rate;
+  const collected = months.reduce((a, m) => a + Math.min(received.get(m) ?? 0, rate), 0);
   return {
     monthsDue: months,
     unpaidMonths,
     expected,
     collected,
+    concession: conc,
+    effectiveFee: rate,
     pending: Math.max(0, expected - collected),
     totalReceived: service.payments.reduce((a, p) => a + p.amountReceived, 0),
   };

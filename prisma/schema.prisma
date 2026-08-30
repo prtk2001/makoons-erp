@@ -70,6 +70,11 @@ model TransportStudent {
   monthlyFee Float
   startDate  String?
 
+  // Concession on the van fee, independent of any tuition concession.
+  waiverType  String  @default("none") // none, amount, percent
+  waiverValue Float   @default(0)
+  waiverNote  String?
+
   payments TransportPayment[]
 }
 
@@ -94,6 +99,10 @@ model CCTVStudent {
   installDate String?
   monthlyRate Float
 
+  waiverType  String  @default("none")
+  waiverValue Float   @default(0)
+  waiverNote  String?
+
   payments CCTVPayment[]
 }
 
@@ -116,6 +125,10 @@ model DayCareStudent {
   studentId   Int     @unique
   student     Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   monthlyRate Float
+
+  waiverType  String  @default("none")
+  waiverValue Float   @default(0)
+  waiverNote  String?
 
   payments DayCarePayment[]
 }

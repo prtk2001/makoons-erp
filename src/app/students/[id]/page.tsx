@@ -45,6 +45,8 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
         monthlyFee: student.transportInfo.monthlyFee,
         startDate: student.transportInfo.startDate,
         payments: student.transportInfo.payments,
+        waiverType: student.transportInfo.waiverType,
+        waiverValue: student.transportInfo.waiverValue,
       }),
     },
     student.cctvInfo && {
@@ -55,6 +57,8 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
         monthlyFee: student.cctvInfo.monthlyRate,
         startDate: student.cctvInfo.installDate,
         payments: student.cctvInfo.payments,
+        waiverType: student.cctvInfo.waiverType,
+        waiverValue: student.cctvInfo.waiverValue,
       }),
     },
     student.dayCareInfo && {
@@ -65,12 +69,16 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
         monthlyFee: student.dayCareInfo.monthlyRate,
         startDate: null,
         payments: student.dayCareInfo.payments,
+        waiverType: student.dayCareInfo.waiverType,
+        waiverValue: student.dayCareInfo.waiverValue,
       }),
     },
   ].filter(Boolean) as {
     name: string; rate: number; route: string | null;
     monthsDue: string[]; unpaidMonths: string[]; expected: number;
     collected: number; pending: number; totalReceived: number;
+    concession: { active: boolean; discount: number; effectiveFee: number; label: string | null };
+    effectiveFee: number;
   }[];
 
   // Attendance, so a parent's question can be answered from this page.
@@ -267,7 +275,15 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                         {sv.name}
                         {sv.route && <span className="ml-2 text-xs text-muted-foreground">{sv.route}</span>}
                       </td>
-                      <td className="px-4 py-2">{formatCurrency(sv.rate)}</td>
+                      <td className="px-4 py-2">
+                        {sv.concession.active ? (
+                          <>
+                            <span className="line-through text-muted-foreground">{formatCurrency(sv.rate)}</span>{" "}
+                            <span className="font-medium">{formatCurrency(sv.effectiveFee)}</span>
+                            <div className="text-xs text-blue-700">{sv.concession.label}</div>
+                          </>
+                        ) : formatCurrency(sv.rate)}
+                      </td>
                       <td className="px-4 py-2">
                         {sv.monthsDue.length}
                         {sv.unpaidMonths.length > 0 && (

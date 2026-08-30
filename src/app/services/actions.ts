@@ -82,6 +82,20 @@ export async function recordDayCarePayment(formData: FormData) {
   revalidatePath("/services")
 }
 
+
+function readServiceConcession(formData: FormData) {
+  const waiverType = (formData.get("waiverType") as string) || "none"
+  const raw = parseFloat(formData.get("waiverValue") as string)
+  let waiverValue = Number.isFinite(raw) && raw > 0 ? raw : 0
+  if (waiverType === "percent") waiverValue = Math.min(waiverValue, 100)
+  const active = waiverType !== "none" && waiverValue > 0
+  return {
+    waiverType: active ? waiverType : "none",
+    waiverValue: active ? waiverValue : 0,
+    waiverNote: active ? ((formData.get("waiverNote") as string) || null) : null,
+  }
+}
+
 /** Change a CCTV rate or install date in place, keeping payment history. */
 export async function updateCCTV(id: number, formData: FormData) {
   const monthlyRate = parseFloat(formData.get("monthlyRate") as string)
@@ -89,10 +103,16 @@ export async function updateCCTV(id: number, formData: FormData) {
 
   await prisma.cCTVStudent.update({
     where: { id },
-    data: { monthlyRate: Number.isFinite(monthlyRate) ? monthlyRate : undefined, installDate },
+    data: {
+      monthlyRate: Number.isFinite(monthlyRate) ? monthlyRate : undefined,
+      installDate,
+      ...readServiceConcession(formData),
+    },
   })
 
   revalidatePath("/services")
+  revalidatePath("/fees")
+  revalidatePath("/students")
   revalidatePath("/reports")
   revalidatePath("/")
 }
@@ -103,10 +123,15 @@ export async function updateDayCare(id: number, formData: FormData) {
 
   await prisma.dayCareStudent.update({
     where: { id },
-    data: { monthlyRate: Number.isFinite(monthlyRate) ? monthlyRate : undefined },
+    data: {
+      monthlyRate: Number.isFinite(monthlyRate) ? monthlyRate : undefined,
+      ...readServiceConcession(formData),
+    },
   })
 
   revalidatePath("/services")
+  revalidatePath("/fees")
+  revalidatePath("/students")
   revalidatePath("/reports")
   revalidatePath("/")
 }

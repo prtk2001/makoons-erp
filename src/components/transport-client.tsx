@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatCurrency, MONTHS } from "@/lib/utils"
 import { addToTransport, recordTransportPayment, removeFromTransport } from "@/app/transport/actions"
+import { ServiceEditDialog } from "@/components/service-edit-dialog"
+import { serviceConcession } from "@/lib/utils"
 
 type Props = {
   transportStudents: any[]
@@ -124,9 +126,36 @@ export function TransportClient({ transportStudents, availableStudents }: Props)
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
                 <div className="text-left sm:text-right">
-                  <div className="font-bold text-primary-600">{formatCurrency(ts.monthlyFee)}</div>
-                  <div className="text-xs text-muted-foreground">per month</div>
+                  {serviceConcession({ monthlyFee: ts.monthlyFee, waiverType: ts.waiverType, waiverValue: ts.waiverValue }).active ? (
+                    <>
+                      <div className="font-bold text-primary-600">
+                        <span className="line-through text-slate-400 font-normal mr-1">{formatCurrency(ts.monthlyFee)}</span>
+                        {formatCurrency(serviceConcession({ monthlyFee: ts.monthlyFee, waiverType: ts.waiverType, waiverValue: ts.waiverValue }).effectiveFee)}
+                      </div>
+                      <div className="text-xs text-blue-700">
+                        {serviceConcession({ monthlyFee: ts.monthlyFee, waiverType: ts.waiverType, waiverValue: ts.waiverValue }).label}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-bold text-primary-600">{formatCurrency(ts.monthlyFee)}</div>
+                      <div className="text-xs text-muted-foreground">per month</div>
+                    </>
+                  )}
                 </div>
+                <span onClick={(e) => e.stopPropagation()}>
+                  <ServiceEditDialog
+                    kind="transport"
+                    id={ts.id}
+                    studentName={ts.student.name}
+                    monthlyFee={ts.monthlyFee}
+                    route={ts.route}
+                    startDate={ts.startDate}
+                    waiverType={ts.waiverType}
+                    waiverValue={ts.waiverValue}
+                    waiverNote={ts.waiverNote}
+                  />
+                </span>
                 <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); handleRemove(ts.id); }}>
                   Remove
                 </Button>

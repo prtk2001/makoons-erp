@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES, concessionFor } from "@/lib/utils"
+import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES, concessionFor, serviceConcession } from "@/lib/utils"
 import { recordPayment, receiptNoExists, recordServicePayment } from "@/app/fees/actions"
 
 type StudentWithPayments = any // Type appropriately based on Prisma structure
@@ -64,8 +64,16 @@ export function FeeCollectionClient({
     { key: "dayCare", label: "Day Care", info: student?.dayCareInfo, rateKey: "monthlyRate" },
   ].filter(s => s.info) as { key: string; label: string; info: any; rateKey: string }[]
 
+  // A service can carry its own concession, so charge the discounted rate.
+  const rateOf = (sv: { info: any; rateKey: string }) =>
+    serviceConcession({
+      monthlyFee: sv.info[sv.rateKey],
+      waiverType: sv.info.waiverType,
+      waiverValue: sv.info.waiverValue,
+    })
+
   const activeService = SERVICES.find(s => s.key === feeType)
-  const serviceRate = activeService ? activeService.info[activeService.rateKey] : 0
+  const serviceRate = activeService ? rateOf(activeService).effectiveFee : 0
   const servicePaidMonths = new Set<string>(
     (activeService?.info.payments ?? [])
       .filter((p: any) => p.amountReceived >= serviceRate)
@@ -85,7 +93,7 @@ export function FeeCollectionClient({
     if (student) {
       const c = concessionFor(student)
       const sv = SERVICES.find(x => x.key === val)
-      if (sv) setAmount(String(sv.info[sv.rateKey]))
+      if (sv) setAmount(String(rateOf(sv).effectiveFee))
       else if (val === 'registration') setAmount(student.registrationFee.toString())
       else if (val === 'annual') setAmount(Math.max(0, c.effectiveAnnualFee - student.annualFeePaid).toString())
       else if (val === 'monthly') setAmount(c.effectiveMonthlyFee.toString())
