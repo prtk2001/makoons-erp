@@ -78,6 +78,34 @@ export default function ExportClient({ classes }: { classes: readonly string[] |
       description: "Basic student information including contacts and addresses.",
       icon: <BookOpen className="w-8 h-8 text-purple-500" />,
       action: () => handleExport("directory")
+    },
+    {
+      id: "payments",
+      title: "All Payments",
+      description: "Every receipt recorded this session, with type, month and amount.",
+      icon: <FileSpreadsheet className="w-8 h-8 text-amber-500" />,
+      action: () => handleExport("payments")
+    },
+    {
+      id: "services",
+      title: "CCTV & Day Care",
+      description: "Service enrolments, monthly rates and total collected.",
+      icon: <FileSpreadsheet className="w-8 h-8 text-cyan-500" />,
+      action: () => handleExport("services")
+    },
+    {
+      id: "attendance",
+      title: "Student Attendance",
+      description: "Every day marked on the student register.",
+      icon: <BookOpen className="w-8 h-8 text-indigo-500" />,
+      action: () => handleExport("attendance")
+    },
+    {
+      id: "staff_attendance",
+      title: "Staff Attendance",
+      description: "Every day marked on the staff register.",
+      icon: <Users className="w-8 h-8 text-teal-500" />,
+      action: () => handleExport("staff_attendance")
     }
   ];
 

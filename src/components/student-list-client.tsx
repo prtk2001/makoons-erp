@@ -11,8 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { CLASSES, formatCurrency } from "@/lib/utils";
+import { CLASSES, WAIVER_SCOPES, WAIVER_TYPES, formatCurrency } from "@/lib/utils";
 import { addStudent, markStudentLeft, reactivateStudent } from "@/app/students/actions";
+import { PromoteStudents } from "@/components/promote-students";
 
 interface StudentListItem {
   id: number;
@@ -47,6 +48,7 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [leaving, setLeaving] = useState<StudentListItem | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [newWaiverType, setNewWaiverType] = useState("none");
   const router = useRouter();
 
   const filteredStudents = students.filter((student) => {
@@ -81,6 +83,8 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
   async function onSubmit(formData: FormData) {
     await addStudent(formData);
     setIsDialogOpen(false);
+    setNewWaiverType("none");
+    router.refresh();
   }
 
   async function onConfirmLeft(formData: FormData) {
@@ -106,6 +110,8 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Students</h1>
         
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+        <PromoteStudents />
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button size="sm" className="w-full sm:w-auto">
@@ -187,12 +193,61 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                 </div>
               </div>
 
+              {/* Concession, so a sibling discount can be set at admission
+                  rather than requiring a second edit afterwards. */}
+              <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3">
+                <Label className="text-blue-800 font-medium">Fee Concession</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="newWaiverType" className="text-sm text-blue-700">Type</Label>
+                    <Select name="waiverType" value={newWaiverType} onValueChange={setNewWaiverType}>
+                      <SelectTrigger id="newWaiverType"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {WAIVER_TYPES.map((t) => (
+                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {newWaiverType !== "none" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="waiverValue" className="text-sm text-blue-700">
+                        {newWaiverType === "percent" ? "Percentage off" : "Amount off (₹)"}
+                      </Label>
+                      <Input id="waiverValue" name="waiverValue" type="number" min="0"
+                        max={newWaiverType === "percent" ? 100 : undefined}
+                        placeholder={newWaiverType === "percent" ? "30" : "500"} />
+                    </div>
+                  )}
+                </div>
+                {newWaiverType !== "none" && (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="waiverScope" className="text-sm text-blue-700">Applies to</Label>
+                      <Select name="waiverScope" defaultValue="monthly">
+                        <SelectTrigger id="waiverScope"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {WAIVER_SCOPES.map((t) => (
+                            <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="feeWaiverNote" className="text-sm text-blue-700">Reason</Label>
+                      <Input id="feeWaiverNote" name="feeWaiverNote" placeholder="e.g. Sibling discount" />
+                    </div>
+                  </>
+                )}
+              </div>
+
               <DialogFooter>
                 <Button type="submit" className="w-full sm:w-auto">Save Student</Button>
               </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       {reviewCount > 0 && (

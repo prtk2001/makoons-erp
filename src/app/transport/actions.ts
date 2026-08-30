@@ -50,3 +50,27 @@ export async function removeFromTransport(id: number) {
   })
   revalidatePath("/transport")
 }
+
+/**
+ * Change a student's route, fee or start date in place.
+ * Previously the only way to change a van fee was to remove the student and
+ * re-add them, which cascade-deleted every payment they had made.
+ */
+export async function updateTransport(id: number, formData: FormData) {
+  const route = (formData.get("route") as string) || null
+  const monthlyFee = parseFloat(formData.get("monthlyFee") as string)
+  const startDate = (formData.get("startDate") as string) || null
+
+  await prisma.transportStudent.update({
+    where: { id },
+    data: {
+      route,
+      monthlyFee: Number.isFinite(monthlyFee) ? monthlyFee : undefined,
+      startDate,
+    },
+  })
+
+  revalidatePath("/transport")
+  revalidatePath("/reports")
+  revalidatePath("/")
+}

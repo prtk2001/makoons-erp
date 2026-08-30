@@ -14,8 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CLASSES } from "@/lib/utils";
-import { saveAttendance, saveStaffAttendance, type AttendanceStatus } from "@/app/attendance/actions";
+import { CLASSES, MONTHS, currentAcademicMonth } from "@/lib/utils";
+import { saveAttendance, saveStaffAttendance, syncStaffMonthFromRegister, type AttendanceStatus } from "@/app/attendance/actions";
 
 interface Student {
   id: number;
@@ -70,6 +70,9 @@ export function AttendanceClient({
   );
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [syncMonth, setSyncMonth] = useState(currentAcademicMonth());
+  const [syncing, setSyncing] = useState(false);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
 
   const onStaff = who === "staff";
 
@@ -131,6 +134,18 @@ export function AttendanceClient({
     }
     setSaving(false);
     setSavedAt(new Date().toLocaleTimeString("en-IN"));
+    router.refresh();
+  }
+
+  async function onSyncSalary() {
+    setSyncing(true);
+    const res = await syncStaffMonthFromRegister(syncMonth);
+    setSyncing(false);
+    setSyncNote(
+      res.updated
+        ? `Days present for ${res.month} updated for ${res.updated} staff member${res.updated === 1 ? "" : "s"}.`
+        : `No staff marks recorded for ${res.month} yet.`
+    );
     router.refresh();
   }
 
@@ -223,6 +238,32 @@ export function AttendanceClient({
       {savedAt && (
         <p className="text-sm text-emerald-700">Register saved at {savedAt}.</p>
       )}
+
+      {onStaff && (
+        <div className="rounded-lg border bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="text-sm flex-1">
+            <span className="font-medium">Update salary from this register</span>
+            <p className="text-muted-foreground">
+              Counts present and late days for the chosen month and writes them into the
+              salary record, so days-present is not typed in twice.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <div className="w-[150px]">
+              <Select value={syncMonth} onValueChange={setSyncMonth}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {MONTHS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button variant="outline" size="sm" onClick={onSyncSalary} disabled={syncing}>
+              {syncing ? "Updating..." : "Update salary"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {syncNote && <p className="text-sm text-emerald-700">{syncNote}</p>}
 
       <div className="border rounded-lg overflow-hidden bg-card divide-y">
         {rows.length === 0 ? (

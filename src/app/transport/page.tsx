@@ -7,7 +7,10 @@ export const dynamic = "force-dynamic"
 export default async function TransportPage() {
   const session = getCurrentSession()
   
+  // Only students still at the school — otherwise this count disagrees with
+  // the dashboard and Reports, which both exclude students who have left.
   const transportStudents = await prisma.transportStudent.findMany({
+    where: { student: { isActive: true, session } },
     include: {
       student: true,
       payments: {

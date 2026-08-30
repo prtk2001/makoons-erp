@@ -2,11 +2,12 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CreditCard } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { computeFeeStatus, formatCurrency, formatDate, serviceDues } from "@/lib/utils";
+import { attendanceRate, computeFeeStatus, formatCurrency, formatDate, serviceDues } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { StudentDetailActions } from "@/components/student-detail-client";
+import { ReviewNoteBanner, StudentDetailActions } from "@/components/student-detail-client";
+import { PaymentRowActions } from "@/components/payment-row-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
       transportInfo: { include: { payments: true } },
       cctvInfo: { include: { payments: true } },
       dayCareInfo: { include: { payments: true } },
+      attendance: { orderBy: { date: "desc" } },
     }
   });
 
@@ -71,6 +73,17 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
     collected: number; pending: number; totalReceived: number;
   }[];
 
+  // Attendance, so a parent's question can be answered from this page.
+  const attCounts = student.attendance.reduce(
+    (a, r) => ({
+      present: a.present + (r.status === "present" ? 1 : 0),
+      absent: a.absent + (r.status === "absent" ? 1 : 0),
+      late: a.late + (r.status === "late" ? 1 : 0),
+    }),
+    { present: 0, absent: 0, late: 0 }
+  );
+  const attRate = attendanceRate(attCounts);
+
   const servicesPending = services.reduce((a, s) => a + s.pending, 0);
   const totalOwed = fee.pendingAmount + servicesPending;
 
@@ -110,9 +123,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
         </div>
 
         {student.reviewNote && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            <span className="font-medium">Needs review:</span> {student.reviewNote}
-          </div>
+          <ReviewNoteBanner studentId={student.id} note={student.reviewNote} />
         )}
         {/* Action buttons - stack on mobile */}
         <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
@@ -288,6 +299,51 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
         </Card>
       )}
 
+      {student.attendance.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Attendance</CardTitle>
+            <CardDescription>
+              {attRate}% present across {attCounts.present + attCounts.absent + attCounts.late} days marked
+              this session.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg border bg-white p-3 text-center">
+                <div className="text-xl font-bold text-emerald-600">{attCounts.present}</div>
+                <div className="text-xs text-gray-600">Present</div>
+              </div>
+              <div className="rounded-lg border bg-white p-3 text-center">
+                <div className="text-xl font-bold text-rose-600">{attCounts.absent}</div>
+                <div className="text-xs text-gray-600">Absent</div>
+              </div>
+              <div className="rounded-lg border bg-white p-3 text-center">
+                <div className="text-xl font-bold text-amber-600">{attCounts.late}</div>
+                <div className="text-xs text-gray-600">Late</div>
+              </div>
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground mb-2">Most recent days</p>
+              <div className="flex flex-wrap gap-1.5">
+                {student.attendance.slice(0, 40).map((r) => (
+                  <span
+                    key={r.id}
+                    title={`${r.date} — ${r.status}`}
+                    className={`rounded px-2 py-1 text-xs font-medium ${
+                      r.status === "present" ? "bg-emerald-100 text-emerald-700"
+                      : r.status === "absent" ? "bg-rose-100 text-rose-700"
+                      : "bg-amber-100 text-amber-700"}`}
+                  >
+                    {r.date.slice(5)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Payment History</CardTitle>
@@ -318,6 +374,18 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                     >
                       🖨️ Print Receipt
                     </a>
+                    <span className="ml-1">
+                      <PaymentRowActions
+                        payment={{
+                          id: payment.id,
+                          feeType: payment.feeType,
+                          month: payment.month,
+                          amount: payment.amount,
+                          date: payment.date,
+                          receiptNo: payment.receiptNo,
+                        }}
+                      />
+                    </span>
                   </div>
                 ))}
               </div>
@@ -333,6 +401,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                       <th className="px-4 py-3 font-medium">Month</th>
                       <th className="px-4 py-3 font-medium text-right">Amount</th>
                       <th className="px-4 py-3 font-medium text-center">Receipt</th>
+                      <th className="px-4 py-3 font-medium text-right">Correct</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -354,6 +423,18 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                           >
                             🖨️ Print
                           </a>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <PaymentRowActions
+                            payment={{
+                              id: payment.id,
+                              feeType: payment.feeType,
+                              month: payment.month,
+                              amount: payment.amount,
+                              date: payment.date,
+                              receiptNo: payment.receiptNo,
+                            }}
+                          />
                         </td>
                       </tr>
                     ))}

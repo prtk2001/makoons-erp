@@ -110,6 +110,76 @@ export async function GET(request: Request) {
       });
       filename = "Staff_Salary.xlsx";
 
+    } else if (type === "payments") {
+      // Every receipt, so the fee ledger can be reconciled outside the app.
+      const payments = await prisma.payment.findMany({
+        include: { student: { select: { name: true, class: true } } },
+        orderBy: [{ date: "desc" }, { id: "desc" }],
+      });
+      data = payments.map(p => ({
+        "Receipt No": p.receiptNo,
+        "Date": p.date,
+        "Student": p.student.name,
+        "Class": p.student.class,
+        "Fee Type": p.feeType,
+        "Month": p.month ?? "",
+        "Amount": p.amount,
+      }));
+      filename = "Payments.xlsx";
+
+    } else if (type === "services") {
+      const [cctv, dayCare] = await Promise.all([
+        prisma.cCTVStudent.findMany({ include: { student: true, payments: true } }),
+        prisma.dayCareStudent.findMany({ include: { student: true, payments: true } }),
+      ]);
+      data = [
+        ...cctv.map(c => ({
+          "Service": "CCTV",
+          "Student": c.student.name,
+          "Class": c.student.class,
+          "Monthly Rate": c.monthlyRate,
+          "Start Date": c.installDate ?? "",
+          "Total Received": c.payments.reduce((a, p) => a + p.amountReceived, 0),
+          "Enrolled": c.student.isActive ? "Yes" : "Left",
+        })),
+        ...dayCare.map(d => ({
+          "Service": "Day Care",
+          "Student": d.student.name,
+          "Class": d.student.class,
+          "Monthly Rate": d.monthlyRate,
+          "Start Date": "",
+          "Total Received": d.payments.reduce((a, p) => a + p.amountReceived, 0),
+          "Enrolled": d.student.isActive ? "Yes" : "Left",
+        })),
+      ];
+      filename = "Services.xlsx";
+
+    } else if (type === "attendance") {
+      const rows = await prisma.studentAttendance.findMany({
+        include: { student: { select: { name: true, class: true } } },
+        orderBy: [{ date: "desc" }],
+      });
+      data = rows.map(r => ({
+        "Date": r.date,
+        "Student": r.student.name,
+        "Class": r.student.class,
+        "Status": r.status,
+      }));
+      filename = "Attendance.xlsx";
+
+    } else if (type === "staff_attendance") {
+      const rows = await prisma.staffDailyAttendance.findMany({
+        include: { staff: { select: { name: true, role: true } } },
+        orderBy: [{ date: "desc" }],
+      });
+      data = rows.map(r => ({
+        "Date": r.date,
+        "Staff": r.staff.name,
+        "Role": r.staff.role,
+        "Status": r.status,
+      }));
+      filename = "Staff_Attendance.xlsx";
+
     } else if (type === "directory") {
       const students = await prisma.student.findMany({
         orderBy: { name: "asc" }

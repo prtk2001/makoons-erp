@@ -81,3 +81,32 @@ export async function recordDayCarePayment(formData: FormData) {
   })
   revalidatePath("/services")
 }
+
+/** Change a CCTV rate or install date in place, keeping payment history. */
+export async function updateCCTV(id: number, formData: FormData) {
+  const monthlyRate = parseFloat(formData.get("monthlyRate") as string)
+  const installDate = (formData.get("installDate") as string) || null
+
+  await prisma.cCTVStudent.update({
+    where: { id },
+    data: { monthlyRate: Number.isFinite(monthlyRate) ? monthlyRate : undefined, installDate },
+  })
+
+  revalidatePath("/services")
+  revalidatePath("/reports")
+  revalidatePath("/")
+}
+
+/** Change a day care rate in place, keeping payment history. */
+export async function updateDayCare(id: number, formData: FormData) {
+  const monthlyRate = parseFloat(formData.get("monthlyRate") as string)
+
+  await prisma.dayCareStudent.update({
+    where: { id },
+    data: { monthlyRate: Number.isFinite(monthlyRate) ? monthlyRate : undefined },
+  })
+
+  revalidatePath("/services")
+  revalidatePath("/reports")
+  revalidatePath("/")
+}

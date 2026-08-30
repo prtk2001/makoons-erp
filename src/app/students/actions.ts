@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { getCurrentSession } from "@/lib/utils";
+import { CLASS_PROGRESSION, getCurrentSession } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 
 /**
@@ -162,6 +162,9 @@ export async function markStudentLeft(id: number, leftDate: string, leftReason: 
     },
   });
 
+  revalidatePath("/transport");
+  revalidatePath("/services");
+
   revalidatePath("/students");
   revalidatePath(`/students/${id}`);
   revalidatePath("/fees");
@@ -188,4 +191,65 @@ export async function clearReviewNote(id: number) {
   await prisma.student.update({ where: { id }, data: { reviewNote: null } });
   revalidatePath("/students");
   revalidatePath(`/students/${id}`);
+}
+
+/**
+ * Preview an end-of-session promotion: who moves up, who graduates out of
+ * Sr KG, and who stays put. Nothing is written.
+ */
+export async function previewPromotion() {
+  const session = getCurrentSession();
+  const students = await prisma.student.findMany({
+    where: { session, isActive: true },
+    select: { id: true, name: true, class: true },
+    orderBy: [{ class: "asc" }, { name: "asc" }],
+  });
+
+  return students.map((s) => ({
+    ...s,
+    nextClass: CLASS_PROGRESSION[s.class] ?? null,
+  }));
+}
+
+/**
+ * Move students up a class for the coming session.
+ *
+ * Sr KG has nowhere to go, so those students are marked as left (graduated)
+ * rather than being silently kept at the top class. Day Care stays where it is.
+ * Fees are carried over unchanged and should be reviewed for the new session.
+ */
+export async function promoteStudents(studentIds: number[], graduateSrKg: boolean) {
+  const students = await prisma.student.findMany({
+    where: { id: { in: studentIds } },
+    select: { id: true, class: true },
+  });
+
+  let promoted = 0;
+  let graduated = 0;
+
+  for (const s of students) {
+    const next = CLASS_PROGRESSION[s.class];
+    if (next === undefined) continue;
+
+    if (next === null) {
+      if (!graduateSrKg) continue;
+      await prisma.student.update({
+        where: { id: s.id },
+        data: {
+          isActive: false,
+          leftDate: new Date().toISOString().split("T")[0],
+          leftReason: "Graduated",
+        },
+      });
+      graduated++;
+    } else if (next !== s.class) {
+      await prisma.student.update({ where: { id: s.id }, data: { class: next } });
+      promoted++;
+    }
+  }
+
+  revalidatePath("/students");
+  revalidatePath("/reports");
+  revalidatePath("/");
+  return { promoted, graduated };
 }

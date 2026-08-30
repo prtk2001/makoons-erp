@@ -11,12 +11,54 @@ export async function GET(
     return NextResponse.json({ error: "Invalid payment ID" }, { status: 400 });
   }
 
-  const payment = await prisma.payment.findUnique({
-    where: { id: paymentId },
-    include: {
-      student: true,
-    },
-  });
+  // Transport, CCTV and day care live in their own tables but are collected at
+  // the same desk, so ?service= lets them print the same receipt.
+  const service = request.nextUrl.searchParams.get("service");
+
+  let payment:
+    | { id: number; receiptNo: string | null; date: string | null; feeType: string;
+        month: string | null; amount: number; session: string; student: { name: string; parentName: string; class: string; contact: string | null } }
+    | null = null;
+
+  if (service === "transport" || service === "cctv" || service === "dayCare") {
+    const row =
+      service === "transport"
+        ? await prisma.transportPayment.findUnique({
+            where: { id: paymentId },
+            include: { transportStudent: { include: { student: true } } },
+          })
+        : service === "cctv"
+        ? await prisma.cCTVPayment.findUnique({
+            where: { id: paymentId },
+            include: { cctvStudent: { include: { student: true } } },
+          })
+        : await prisma.dayCarePayment.findUnique({
+            where: { id: paymentId },
+            include: { dayCareStudent: { include: { student: true } } },
+          });
+
+    if (row) {
+      const student =
+        "transportStudent" in row ? row.transportStudent.student
+        : "cctvStudent" in row ? row.cctvStudent.student
+        : row.dayCareStudent.student;
+      payment = {
+        id: row.id,
+        receiptNo: row.receiptNo ?? null,
+        date: row.date ?? null,
+        feeType: service,
+        month: row.month,
+        amount: row.amountReceived,
+        session: row.session,
+        student,
+      };
+    }
+  } else {
+    payment = await prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: { student: true },
+    });
+  }
 
   if (!payment) {
     return NextResponse.json({ error: "Payment not found" }, { status: 404 });
@@ -28,6 +70,9 @@ export async function GET(
     monthly: "Monthly Tuition Fee",
     summer_uniform: "Summer Uniform",
     winter_uniform: "Winter Uniform",
+    transport: "Transport (Van) Fee",
+    cctv: "CCTV Charges",
+    dayCare: "Day Care Fee",
   };
 
   const html = `

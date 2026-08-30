@@ -30,12 +30,6 @@ export async function saveAttendance(
   return { saved: marks.length };
 }
 
-export async function clearAttendance(date: string, studentIds: number[]) {
-  await prisma.studentAttendance.deleteMany({
-    where: { date, studentId: { in: studentIds } },
-  });
-  revalidatePath("/attendance");
-}
 
 
 /** Save a day's staff register. Same shape as the student one. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { updateSettings, resetDatabase } from "@/app/settings/actions";
+import { updateSettings } from "@/app/settings/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { MONTHS } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { School, Database, AlertTriangle } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { School, Database } from "lucide-react";
+import { DialogFooter } from "@/components/ui/dialog";
 
 export default function SettingsClient({ initialSettings }: { initialSettings: any }) {
   const [formData, setFormData] = useState({
@@ -20,8 +20,6 @@ export default function SettingsClient({ initialSettings }: { initialSettings: a
     sessionEnd: initialSettings?.sessionEnd || "March",
   });
   
-  const [isResetOpen, setIsResetOpen] = useState(false);
-  const [resetConfirm, setResetConfirm] = useState("");
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -29,13 +27,6 @@ export default function SettingsClient({ initialSettings }: { initialSettings: a
     alert("Settings saved successfully.");
   }
 
-  async function handleReset() {
-    if (resetConfirm !== "RESET") return;
-    await resetDatabase();
-    setIsResetOpen(false);
-    alert("Database has been reset.");
-    window.location.reload();
-  }
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
@@ -99,7 +90,7 @@ export default function SettingsClient({ initialSettings }: { initialSettings: a
             <Database className="w-5 h-5 text-emerald-500" />
             <CardTitle>Data Management</CardTitle>
           </div>
-          <CardDescription>Import data or reset your database.</CardDescription>
+          <CardDescription>Import data into the system.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-2">
@@ -115,50 +106,6 @@ export default function SettingsClient({ initialSettings }: { initialSettings: a
             </Button>
           </div>
 
-          <div className="pt-4 border-t space-y-2">
-            <Label className="text-base font-medium text-red-600">Danger Zone</Label>
-            <p className="text-sm text-muted-foreground">
-              Permanently delete all students, fees, expenses, and staff records. This cannot be undone.
-            </p>
-            
-            <Dialog open={isResetOpen} onOpenChange={setIsResetOpen}>
-              <DialogTrigger asChild>
-                <Button variant="destructive" className="w-full">
-                  Reset Database
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2 text-red-600">
-                    <AlertTriangle className="w-5 h-5" /> Confirm Reset
-                  </DialogTitle>
-                  <DialogDescription>
-                    This action will permanently delete all data in the database. Are you absolutely sure?
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="space-y-4 py-4">
-                  <div className="space-y-2">
-                    <Label>Type <span className="font-bold">RESET</span> to confirm</Label>
-                    <Input 
-                      value={resetConfirm} 
-                      onChange={(e) => setResetConfirm(e.target.value)} 
-                      placeholder="RESET"
-                    />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setIsResetOpen(false)}>Cancel</Button>
-                  <Button 
-                    variant="destructive" 
-                    disabled={resetConfirm !== "RESET"} 
-                    onClick={handleReset}
-                  >
-                    Delete All Data
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
         </CardContent>
       </Card>
     </div>

@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CLASSES, WAIVER_SCOPES, WAIVER_TYPES, concessionFor, formatCurrency } from "@/lib/utils";
-import { deleteStudent, updateStudent } from "@/app/students/actions";
+import { clearReviewNote, deleteStudent, updateStudent } from "@/app/students/actions";
 import { Student } from "@prisma/client";
 
 export function StudentDetailActions({ student }: { student: Student }) {
@@ -226,6 +226,37 @@ export function StudentDetailActions({ student }: { student: Student }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+
+/**
+ * Import-time conflict notice. Dismissing it clears Student.reviewNote, so the
+ * flag disappears from the list and the banner on the students page.
+ */
+export function ReviewNoteBanner({ studentId, note }: { studentId: number; note: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 flex items-start gap-3">
+      <span className="flex-1">
+        <span className="font-medium">Needs review:</span> {note}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await clearReviewNote(studentId);
+          setBusy(false);
+          router.refresh();
+        }}
+      >
+        {busy ? "Clearing..." : "Mark as checked"}
+      </Button>
     </div>
   );
 }

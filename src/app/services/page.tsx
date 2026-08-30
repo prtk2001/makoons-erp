@@ -8,6 +8,7 @@ export default async function ServicesPage() {
   const session = getCurrentSession()
   
   const cctvStudents = await prisma.cCTVStudent.findMany({
+    where: { student: { isActive: true, session } },
     include: {
       student: true,
       payments: { where: { session } }
@@ -16,6 +17,7 @@ export default async function ServicesPage() {
   })
 
   const dayCareStudents = await prisma.dayCareStudent.findMany({
+    where: { student: { isActive: true, session } },
     include: {
       student: true,
       payments: { where: { session } }
