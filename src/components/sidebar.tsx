@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { signOut } from "@/app/login/actions";
 import {
   LayoutDashboard,
   Users,
@@ -19,6 +20,7 @@ import {
   X,
   BarChart3,
   ClipboardCheck,
+  LogOut,
 } from "lucide-react";
 
 const navigation = [
@@ -39,6 +41,9 @@ export function Sidebar() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
 
+  // The sign-in screen has no navigation and no session to sign out of.
+  const hidden = pathname === "/login";
+
   // Close sidebar on route change (mobile)
   useEffect(() => {
     setIsOpen(false);
@@ -55,6 +60,8 @@ export function Sidebar() {
       document.body.style.overflow = "";
     };
   }, [isOpen]);
+
+  if (hidden) return null;
 
   const sidebarContent = (
     <>
@@ -109,11 +116,19 @@ export function Sidebar() {
       </nav>
 
       {/* Session indicator */}
-      <div className="border-t border-gray-200 p-4">
+      <div className="border-t border-gray-200 p-4 space-y-2">
         <div className="rounded-lg bg-primary-50 px-3 py-2 text-center">
           <p className="text-xs text-gray-500">Academic Session</p>
           <p className="text-sm font-semibold text-primary-700">2026-27</p>
         </div>
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900"
+          >
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
+        </form>
       </div>
     </>
   );
