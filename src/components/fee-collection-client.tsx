@@ -33,6 +33,8 @@ export function FeeCollectionClient({
   const [month, setMonth] = useState<string>(MONTHS[0])
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0])
   const [receiptNo, setReceiptNo] = useState("")
+  const [setupRate, setSetupRate] = useState("")
+  const [setupRoute, setSetupRoute] = useState("")
   const [receiptWarning, setReceiptWarning] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -58,24 +60,28 @@ export function FeeCollectionClient({
 
   // Transport / CCTV / day care are billed separately, but collected at the same
   // desk — offer them as fee types when the student is enrolled in them.
+  // All three are always offered. A student who is not on a service yet gets an
+  // inline setup step, so a first van payment can be taken at the desk.
   const SERVICES = [
     { key: "transport", label: "Transport (Van)", info: student?.transportInfo, rateKey: "monthlyFee" },
     { key: "cctv", label: "CCTV", info: student?.cctvInfo, rateKey: "monthlyRate" },
     { key: "dayCare", label: "Day Care", info: student?.dayCareInfo, rateKey: "monthlyRate" },
-  ].filter(s => s.info) as { key: string; label: string; info: any; rateKey: string }[]
+  ] as { key: string; label: string; info: any; rateKey: string }[]
 
   // A service can carry its own concession, so charge the discounted rate.
+  // sv.info is null until the student is enrolled, so never index into it blind.
   const rateOf = (sv: { info: any; rateKey: string }) =>
     serviceConcession({
-      monthlyFee: sv.info[sv.rateKey],
-      waiverType: sv.info.waiverType,
-      waiverValue: sv.info.waiverValue,
+      monthlyFee: sv.info?.[sv.rateKey] ?? 0,
+      waiverType: sv.info?.waiverType,
+      waiverValue: sv.info?.waiverValue,
     })
 
   const activeService = SERVICES.find(s => s.key === feeType)
-  const serviceRate = activeService ? rateOf(activeService).effectiveFee : 0
+  const needsSetup = !!activeService && !activeService.info
+  const serviceRate = activeService?.info ? rateOf(activeService).effectiveFee : 0
   const servicePaidMonths = new Set<string>(
-    (activeService?.info.payments ?? [])
+    (activeService?.info?.payments ?? [])
       .filter((p: any) => p.amountReceived >= serviceRate)
       .map((p: any) => p.month)
   )
@@ -93,7 +99,7 @@ export function FeeCollectionClient({
     if (student) {
       const c = concessionFor(student)
       const sv = SERVICES.find(x => x.key === val)
-      if (sv) setAmount(String(rateOf(sv).effectiveFee))
+      if (sv) setAmount(sv.info ? String(rateOf(sv).effectiveFee) : "")
       else if (val === 'registration') setAmount(student.registrationFee.toString())
       else if (val === 'annual') setAmount(Math.max(0, c.effectiveAnnualFee - student.annualFeePaid).toString())
       else if (val === 'monthly') setAmount(c.effectiveMonthlyFee.toString())
@@ -114,6 +120,11 @@ export function FeeCollectionClient({
     if (activeService) {
       formData.append("service", activeService.key)
       formData.append("month", month)
+      if (needsSetup) {
+        formData.append("monthlyFee", setupRate)
+        formData.append("route", setupRoute)
+        formData.append("startDate", date)
+      }
       await recordServicePayment(formData)
     } else {
       formData.append("feeType", feeType)
@@ -124,6 +135,8 @@ export function FeeCollectionClient({
     setAmount("")
     setReceiptNo("")
     setReceiptWarning(null)
+    setSetupRate("")
+    setSetupRoute("")
   }
 
   return (
@@ -324,6 +337,38 @@ export function FeeCollectionClient({
                     </p>
                   </div>
                 </div>
+
+                {needsSetup && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-3">
+                    <p className="text-sm text-amber-900">
+                      <span className="font-medium">{student.name} is not on {activeService!.label} yet.</span>{" "}
+                      Enter the monthly rate and this payment will add them and record it together.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label>Monthly rate *</Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          required
+                          value={setupRate}
+                          onChange={(e) => { setSetupRate(e.target.value); if (!amount) setAmount(e.target.value) }}
+                          placeholder={activeService!.key === "cctv" ? "200" : "800"}
+                        />
+                      </div>
+                      {activeService!.key === "transport" && (
+                        <div className="space-y-2">
+                          <Label>Route</Label>
+                          <Input
+                            value={setupRoute}
+                            onChange={(e) => setSetupRoute(e.target.value)}
+                            placeholder="Optional"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {receiptWarning && (
                   <p className="text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2">

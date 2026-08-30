@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/db"
 import { revalidatePath } from "next/cache"
-import { getCurrentSession } from "@/lib/utils"
+import { getCurrentSession, serviceConcession } from "@/lib/utils"
 
 
 export async function recordPayment(formData: FormData) {
@@ -63,6 +63,13 @@ export async function receiptNoExists(receiptNo: string) {
  * Record a transport, CCTV or day care payment from the fee desk, so every
  * kind of collection for a student can be taken in one place.
  */
+/**
+ * Record a transport, CCTV or day care payment from the fee desk.
+ *
+ * Enrols the student in the service first if they are not on it yet, so a
+ * parent paying their first van fee can be dealt with in one go instead of
+ * being sent to the Transport page and back.
+ */
 export async function recordServicePayment(formData: FormData) {
   const studentId = parseInt(formData.get("studentId") as string)
   const service = formData.get("service") as "transport" | "cctv" | "dayCare"
@@ -72,6 +79,11 @@ export async function recordServicePayment(formData: FormData) {
   const receiptNo = ((formData.get("receiptNo") as string) || "").trim() || null
   const session = getCurrentSession()
 
+  // Only used when the student is not enrolled yet.
+  const setupRate = parseFloat(formData.get("monthlyFee") as string)
+  const setupRoute = ((formData.get("route") as string) || "").trim() || null
+  const setupStart = ((formData.get("startDate") as string) || "").trim() || null
+
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     include: { transportInfo: true, cctvInfo: true, dayCareInfo: true },
@@ -79,46 +91,52 @@ export async function recordServicePayment(formData: FormData) {
   if (!student) throw new Error("Student not found")
 
   if (service === "transport") {
-    if (!student.transportInfo) throw new Error("Student is not on transport")
-    const rate = student.transportInfo.monthlyFee
+    let info = student.transportInfo
+    if (!info) {
+      if (!Number.isFinite(setupRate) || setupRate <= 0)
+        throw new Error("Enter the monthly van fee to add this student to transport")
+      info = await prisma.transportStudent.create({
+        data: { studentId, route: setupRoute, monthlyFee: setupRate, startDate: setupStart ?? date },
+      })
+    }
+    const rate = serviceConcession({
+      monthlyFee: info.monthlyFee, waiverType: info.waiverType, waiverValue: info.waiverValue,
+    }).effectiveFee
     await prisma.transportPayment.create({
-      data: {
-        transportStudentId: student.transportInfo.id,
-        month,
-        amountReceived,
-        balance: Math.max(0, rate - amountReceived),
-        session,
-        receiptNo,
-        date,
-      },
+      data: { transportStudentId: info.id, month, amountReceived,
+              balance: Math.max(0, rate - amountReceived), session, receiptNo, date },
     })
   } else if (service === "cctv") {
-    if (!student.cctvInfo) throw new Error("Student is not on CCTV")
-    const rate = student.cctvInfo.monthlyRate
+    let info = student.cctvInfo
+    if (!info) {
+      if (!Number.isFinite(setupRate) || setupRate <= 0)
+        throw new Error("Enter the monthly CCTV rate to add this student")
+      info = await prisma.cCTVStudent.create({
+        data: { studentId, monthlyRate: setupRate, installDate: setupStart ?? date },
+      })
+    }
+    const rate = serviceConcession({
+      monthlyFee: info.monthlyRate, waiverType: info.waiverType, waiverValue: info.waiverValue,
+    }).effectiveFee
     await prisma.cCTVPayment.create({
-      data: {
-        cctvStudentId: student.cctvInfo.id,
-        month,
-        amountReceived,
-        balance: Math.max(0, rate - amountReceived),
-        session,
-        receiptNo,
-        date,
-      },
+      data: { cctvStudentId: info.id, month, amountReceived,
+              balance: Math.max(0, rate - amountReceived), session, receiptNo, date },
     })
   } else {
-    if (!student.dayCareInfo) throw new Error("Student is not in day care")
-    const rate = student.dayCareInfo.monthlyRate
+    let info = student.dayCareInfo
+    if (!info) {
+      if (!Number.isFinite(setupRate) || setupRate <= 0)
+        throw new Error("Enter the monthly day care rate to add this student")
+      info = await prisma.dayCareStudent.create({
+        data: { studentId, monthlyRate: setupRate },
+      })
+    }
+    const rate = serviceConcession({
+      monthlyFee: info.monthlyRate, waiverType: info.waiverType, waiverValue: info.waiverValue,
+    }).effectiveFee
     await prisma.dayCarePayment.create({
-      data: {
-        dayCareStudentId: student.dayCareInfo.id,
-        month,
-        amountReceived,
-        balance: Math.max(0, rate - amountReceived),
-        session,
-        receiptNo,
-        date,
-      },
+      data: { dayCareStudentId: info.id, month, amountReceived,
+              balance: Math.max(0, rate - amountReceived), session, receiptNo, date },
     })
   }
 
