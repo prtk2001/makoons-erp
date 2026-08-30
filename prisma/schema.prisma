@@ -105,6 +105,8 @@ model CCTVPayment {
   amountReceived Float
   balance        Float
   session        String
+  receiptNo      String?
+  date           String?
 
   createdAt DateTime @default(now())
 }
@@ -126,6 +128,8 @@ model DayCarePayment {
   amountReceived   Float
   balance          Float
   session          String
+  receiptNo        String?
+  date             String?
 
   createdAt DateTime @default(now())
 }

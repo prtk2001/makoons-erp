@@ -64,3 +64,74 @@ export async function receiptNoExists(receiptNo: string) {
   })
   return !!hit
 }
+
+/**
+ * Record a transport, CCTV or day care payment from the fee desk, so every
+ * kind of collection for a student can be taken in one place.
+ */
+export async function recordServicePayment(formData: FormData) {
+  const studentId = parseInt(formData.get("studentId") as string)
+  const service = formData.get("service") as "transport" | "cctv" | "dayCare"
+  const month = formData.get("month") as string
+  const amountReceived = parseFloat(formData.get("amount") as string)
+  const date = formData.get("date") as string
+  const receiptNo = ((formData.get("receiptNo") as string) || "").trim() || null
+  const session = getCurrentSession()
+
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    include: { transportInfo: true, cctvInfo: true, dayCareInfo: true },
+  })
+  if (!student) throw new Error("Student not found")
+
+  if (service === "transport") {
+    if (!student.transportInfo) throw new Error("Student is not on transport")
+    const rate = student.transportInfo.monthlyFee
+    await prisma.transportPayment.create({
+      data: {
+        transportStudentId: student.transportInfo.id,
+        month,
+        amountReceived,
+        balance: Math.max(0, rate - amountReceived),
+        session,
+        receiptNo,
+        date,
+      },
+    })
+  } else if (service === "cctv") {
+    if (!student.cctvInfo) throw new Error("Student is not on CCTV")
+    const rate = student.cctvInfo.monthlyRate
+    await prisma.cCTVPayment.create({
+      data: {
+        cctvStudentId: student.cctvInfo.id,
+        month,
+        amountReceived,
+        balance: Math.max(0, rate - amountReceived),
+        session,
+        receiptNo,
+        date,
+      },
+    })
+  } else {
+    if (!student.dayCareInfo) throw new Error("Student is not in day care")
+    const rate = student.dayCareInfo.monthlyRate
+    await prisma.dayCarePayment.create({
+      data: {
+        dayCareStudentId: student.dayCareInfo.id,
+        month,
+        amountReceived,
+        balance: Math.max(0, rate - amountReceived),
+        session,
+        receiptNo,
+        date,
+      },
+    })
+  }
+
+  revalidatePath("/fees")
+  revalidatePath("/transport")
+  revalidatePath("/services")
+  revalidatePath("/reports")
+  revalidatePath(`/students/${studentId}`)
+  revalidatePath("/")
+}

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES, concessionFor } from "@/lib/utils"
-import { recordPayment, receiptNoExists } from "@/app/fees/actions"
+import { recordPayment, receiptNoExists, recordServicePayment } from "@/app/fees/actions"
 
 type StudentWithPayments = any // Type appropriately based on Prisma structure
 
@@ -56,6 +56,22 @@ export function FeeCollectionClient({
   // Concessions reduce what the student actually owes, so charge the net amount.
   const conc = student ? concessionFor(student) : null
 
+  // Transport / CCTV / day care are billed separately, but collected at the same
+  // desk — offer them as fee types when the student is enrolled in them.
+  const SERVICES = [
+    { key: "transport", label: "Transport (Van)", info: student?.transportInfo, rateKey: "monthlyFee" },
+    { key: "cctv", label: "CCTV", info: student?.cctvInfo, rateKey: "monthlyRate" },
+    { key: "dayCare", label: "Day Care", info: student?.dayCareInfo, rateKey: "monthlyRate" },
+  ].filter(s => s.info) as { key: string; label: string; info: any; rateKey: string }[]
+
+  const activeService = SERVICES.find(s => s.key === feeType)
+  const serviceRate = activeService ? activeService.info[activeService.rateKey] : 0
+  const servicePaidMonths = new Set<string>(
+    (activeService?.info.payments ?? [])
+      .filter((p: any) => p.amountReceived >= serviceRate)
+      .map((p: any) => p.month)
+  )
+
   // Calculate grid state
   const monthlyPayments = useMemo(() => {
     if (!student) return []
@@ -68,7 +84,9 @@ export function FeeCollectionClient({
     setFeeType(val)
     if (student) {
       const c = concessionFor(student)
-      if (val === 'registration') setAmount(student.registrationFee.toString())
+      const sv = SERVICES.find(x => x.key === val)
+      if (sv) setAmount(String(sv.info[sv.rateKey]))
+      else if (val === 'registration') setAmount(student.registrationFee.toString())
       else if (val === 'annual') setAmount(Math.max(0, c.effectiveAnnualFee - student.annualFeePaid).toString())
       else if (val === 'monthly') setAmount(c.effectiveMonthlyFee.toString())
       else setAmount("")
@@ -81,13 +99,19 @@ export function FeeCollectionClient({
     setIsSubmitting(true)
     const formData = new FormData()
     formData.append("studentId", student.id.toString())
-    formData.append("feeType", feeType)
-    if (feeType === 'monthly') formData.append("month", month)
     formData.append("amount", amount)
     formData.append("date", date)
     formData.append("receiptNo", receiptNo)
 
-    await recordPayment(formData)
+    if (activeService) {
+      formData.append("service", activeService.key)
+      formData.append("month", month)
+      await recordServicePayment(formData)
+    } else {
+      formData.append("feeType", feeType)
+      if (feeType === 'monthly') formData.append("month", month)
+      await recordPayment(formData)
+    }
     setIsSubmitting(false)
     setAmount("")
     setReceiptNo("")
@@ -231,11 +255,14 @@ export function FeeCollectionClient({
                             {t.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
                           </SelectItem>
                         ))}
+                        {SERVICES.map(sv => (
+                          <SelectItem key={sv.key} value={sv.key}>{sv.label}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                   
-                  {feeType === 'monthly' && (
+                  {(feeType === 'monthly' || activeService) && (
                     <div className="space-y-2">
                       <Label>Month</Label>
                       <Select value={month} onValueChange={setMonth}>
@@ -243,7 +270,7 @@ export function FeeCollectionClient({
                           <SelectValue placeholder="Select month" />
                         </SelectTrigger>
                         <SelectContent>
-                          {MONTHS.filter(m => !paidMonths.has(m)).map(m => (
+                          {MONTHS.filter(m => !(activeService ? servicePaidMonths : paidMonths).has(m)).map(m => (
                             <SelectItem key={m} value={m}>{m}</SelectItem>
                           ))}
                         </SelectContent>

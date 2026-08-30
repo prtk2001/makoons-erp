@@ -20,9 +20,10 @@ export default async function FeesPage({
       isActive: true
     },
     include: {
-      payments: {
-        orderBy: { createdAt: 'asc' }
-      }
+      payments: { orderBy: { createdAt: 'asc' } },
+      transportInfo: { include: { payments: true } },
+      cctvInfo: { include: { payments: true } },
+      dayCareInfo: { include: { payments: true } },
     },
     orderBy: [{ class: 'asc' }, { name: 'asc' }]
   })
