@@ -4,6 +4,27 @@ import { prisma } from "@/lib/db";
 import { getCurrentSession } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 
+/**
+ * Read the concession fields off a form. `feeWaiver` stays true whenever a
+ * concession is set, so existing "has a concession" filters keep working.
+ */
+function readConcession(formData: FormData) {
+  const waiverType = (formData.get("waiverType") as string) || "none";
+  const waiverScope = (formData.get("waiverScope") as string) || "monthly";
+  const raw = parseFloat(formData.get("waiverValue") as string);
+  let waiverValue = Number.isFinite(raw) && raw > 0 ? raw : 0;
+  if (waiverType === "percent") waiverValue = Math.min(waiverValue, 100);
+
+  const active = waiverType !== "none" && waiverValue > 0;
+  return {
+    feeWaiver: active,
+    waiverType: active ? waiverType : "none",
+    waiverValue: active ? waiverValue : 0,
+    waiverScope: active ? waiverScope : "monthly",
+    feeWaiverNote: active ? ((formData.get("feeWaiverNote") as string) || null) : null,
+  };
+}
+
 export async function addStudent(formData: FormData) {
   const name = formData.get("name") as string;
   const parentName = formData.get("parentName") as string;
@@ -32,6 +53,7 @@ export async function addStudent(formData: FormData) {
       registrationFee,
       annualFee,
       monthlyFee,
+      ...readConcession(formData),
     },
   });
 
@@ -85,8 +107,6 @@ export async function updateStudent(id: number, formData: FormData) {
   const annualFeeStr = formData.get("annualFee");
   const monthlyFeeStr = formData.get("monthlyFee");
   const isActive = formData.get("isActive") === "true";
-  const feeWaiver = formData.get("feeWaiver") === "true";
-  const feeWaiverNote = formData.get("feeWaiverNote") as string;
 
   const dataToUpdate: any = {
     name,
@@ -96,8 +116,7 @@ export async function updateStudent(id: number, formData: FormData) {
     address: address || null,
     class: studentClass,
     isActive,
-    feeWaiver,
-    feeWaiverNote: feeWaiverNote || null,
+    ...readConcession(formData),
   };
 
   if (annualFeeStr) {
@@ -114,6 +133,8 @@ export async function updateStudent(id: number, formData: FormData) {
 
   revalidatePath("/students");
   revalidatePath(`/students/${id}`);
+  revalidatePath("/fees");
+  revalidatePath("/reports");
   revalidatePath("/");
 }
 

@@ -29,8 +29,13 @@ model Student {
   annualFeePaid   Float @default(0)
   monthlyFee      Float @default(0)
 
+  // Fee concession. `feeWaiver` means "has a concession of any kind"; the
+  // waiver* fields describe it. A full waiver is percent / 100 / both.
   feeWaiver     Boolean @default(false)
   feeWaiverNote String?
+  waiverType    String  @default("none") // none, amount, percent
+  waiverValue   Float   @default(0) // rupees off per month, or a percentage
+  waiverScope   String  @default("monthly") // monthly, annual, both
 
   payments      Payment[]
   attendance    StudentAttendance[]

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import {
   MONTHS,
   computeFeeStatus,
+  concessionFor,
   currentAcademicMonth,
   getCurrentSession,
   monthsDueSoFar,
@@ -34,6 +35,9 @@ export default async function ReportsPage() {
         annualFee: true,
         annualFeePaid: true,
         feeWaiver: true,
+        waiverType: true,
+        waiverValue: true,
+        waiverScope: true,
         payments: { select: { feeType: true, month: true, amount: true, date: true } },
       },
       orderBy: { name: "asc" },
@@ -74,9 +78,9 @@ export default async function ReportsPage() {
       .filter((p) => p.month === month)
       .reduce((a, p) => a + p.amountReceived, 0);
 
-    // Expected tuition for the month = sum of monthly fees of enrolled, non-waiver students.
+    // Expected tuition = what enrolled students owe after any concession.
     const expected = isDue
-      ? active.filter((s) => !s.feeWaiver).reduce((a, s) => a + s.monthlyFee, 0)
+      ? active.reduce((a, s) => a + concessionFor(s).effectiveMonthlyFee, 0)
       : 0;
 
     const fixed = expenses
@@ -118,7 +122,8 @@ export default async function ReportsPage() {
         class: s.class,
         parentName: s.parentName,
         contact: s.contact,
-        monthlyFee: s.monthlyFee,
+        monthlyFee: fee.concession.effectiveMonthlyFee,
+        concessionLabel: fee.concession.label,
         unpaidMonths: fee.unpaidMonths,
         monthsOverdue: fee.monthsOverdue,
         annualPending: fee.annualPending,

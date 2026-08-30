@@ -26,6 +26,9 @@ export default async function StudentsPage() {
       annualFeePaid: true,
       feeWaiver: true,
       feeWaiverNote: true,
+      waiverType: true,
+      waiverValue: true,
+      waiverScope: true,
       payments: {
         select: { feeType: true, month: true, amount: true },
       },
@@ -46,6 +49,8 @@ export default async function StudentsPage() {
       leftReason: student.leftReason,
       reviewNote: student.reviewNote,
       feeWaiver: student.feeWaiver,
+      concessionLabel: fee.concession.label,
+      effectiveMonthlyFee: fee.concession.effectiveMonthlyFee,
       feeStatus: fee.status,
       unpaidMonths: fee.unpaidMonths.length,
       pendingAmount: fee.pendingAmount,

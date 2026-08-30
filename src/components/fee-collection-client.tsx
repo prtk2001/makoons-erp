@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES } from "@/lib/utils"
+import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES, concessionFor } from "@/lib/utils"
 import { recordPayment } from "@/app/fees/actions"
 
 type StudentWithPayments = any // Type appropriately based on Prisma structure
@@ -28,7 +28,7 @@ export function FeeCollectionClient({
   )
   const [feeType, setFeeType] = useState<string>("monthly")
   const [amount, setAmount] = useState<string>(
-    initialStudent ? String(initialStudent.monthlyFee) : ""
+    initialStudent ? String(concessionFor(initialStudent).effectiveMonthlyFee) : ""
   )
   const [month, setMonth] = useState<string>(MONTHS[0])
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0])
@@ -51,6 +51,8 @@ export function FeeCollectionClient({
   }, [search, students, classFilter])
 
   const student = students.find(s => s.id === selectedStudentId)
+  // Concessions reduce what the student actually owes, so charge the net amount.
+  const conc = student ? concessionFor(student) : null
 
   // Calculate grid state
   const monthlyPayments = useMemo(() => {
@@ -63,9 +65,10 @@ export function FeeCollectionClient({
   const handleFeeTypeChange = (val: string) => {
     setFeeType(val)
     if (student) {
+      const c = concessionFor(student)
       if (val === 'registration') setAmount(student.registrationFee.toString())
-      else if (val === 'annual') setAmount((student.annualFee - student.annualFeePaid).toString())
-      else if (val === 'monthly') setAmount(student.monthlyFee.toString())
+      else if (val === 'annual') setAmount(Math.max(0, c.effectiveAnnualFee - student.annualFeePaid).toString())
+      else if (val === 'monthly') setAmount(c.effectiveMonthlyFee.toString())
       else setAmount("")
     }
   }
@@ -155,7 +158,10 @@ export function FeeCollectionClient({
                 <CardTitle className="text-sm font-medium text-indigo-800">Annual Fee</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{formatCurrency(student.annualFeePaid)} / {formatCurrency(student.annualFee)}</div>
+                <div className="text-2xl font-bold">{formatCurrency(student.annualFeePaid)} / {formatCurrency(conc!.effectiveAnnualFee)}</div>
+                {conc!.annualDiscount > 0 && (
+                  <p className="text-xs text-blue-700 mt-1">after {formatCurrency(conc!.annualDiscount)} concession</p>
+                )}
               </CardContent>
             </Card>
             <Card className="bg-gradient-to-br from-emerald-50 to-emerald-100/50">
@@ -163,7 +169,12 @@ export function FeeCollectionClient({
                 <CardTitle className="text-sm font-medium text-emerald-800">Monthly Fee</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{formatCurrency(student.monthlyFee)}</div>
+                <div className="text-2xl font-bold">{formatCurrency(conc!.effectiveMonthlyFee)}</div>
+                {conc!.monthlyDiscount > 0 && (
+                  <p className="text-xs text-blue-700 mt-1">
+                    {formatCurrency(student.monthlyFee)} less {conc!.label}
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>

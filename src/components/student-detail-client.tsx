@@ -8,14 +8,28 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CLASSES } from "@/lib/utils";
+import { CLASSES, WAIVER_SCOPES, WAIVER_TYPES, concessionFor, formatCurrency } from "@/lib/utils";
 import { deleteStudent, updateStudent } from "@/app/students/actions";
 import { Student } from "@prisma/client";
 
 export function StudentDetailActions({ student }: { student: Student }) {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [showWaiverNote, setShowWaiverNote] = useState(student.feeWaiver);
+  const [waiverType, setWaiverType] = useState(
+    student.feeWaiver && student.waiverType !== "none" ? student.waiverType : "none"
+  );
+  const [waiverValue, setWaiverValue] = useState(String(student.waiverValue || ""));
+  const [waiverScope, setWaiverScope] = useState(student.waiverScope || "monthly");
+
+  // Live preview of what the concession is worth, using the same maths as the app.
+  const preview = concessionFor({
+    monthlyFee: student.monthlyFee,
+    annualFee: student.annualFee,
+    feeWaiver: waiverType !== "none",
+    waiverType,
+    waiverValue: parseFloat(waiverValue) || 0,
+    waiverScope,
+  });
   const router = useRouter();
 
   async function onEditSubmit(formData: FormData) {
@@ -106,31 +120,79 @@ export function StudentDetailActions({ student }: { student: Student }) {
               </div>
             </div>
 
-            {/* Fee Waiver Section */}
+            {/* Fee concession */}
             <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3">
-              <div className="flex items-center gap-2">
-                <input 
-                  type="checkbox" 
-                  id="feeWaiver" 
-                  name="feeWaiver" 
-                  value="true" 
-                  defaultChecked={student.feeWaiver}
-                  onChange={(e) => setShowWaiverNote(e.target.checked)}
-                />
-                <Label htmlFor="feeWaiver" className="text-blue-800 font-medium cursor-pointer">
-                  Fee Waiver / Concession
-                </Label>
-              </div>
-              {showWaiverNote && (
+              <Label className="text-blue-800 font-medium">Fee Concession</Label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label htmlFor="feeWaiverNote" className="text-sm text-blue-700">Waiver Note (reason)</Label>
-                  <Input 
-                    id="feeWaiverNote" 
-                    name="feeWaiverNote" 
-                    placeholder="e.g. Staff child, 50% concession, Sibling discount" 
-                    defaultValue={student.feeWaiverNote || ""}
-                  />
+                  <Label htmlFor="waiverType" className="text-sm text-blue-700">Type</Label>
+                  <Select name="waiverType" value={waiverType} onValueChange={setWaiverType}>
+                    <SelectTrigger id="waiverType"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {WAIVER_TYPES.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
+                {waiverType !== "none" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="waiverValue" className="text-sm text-blue-700">
+                      {waiverType === "percent" ? "Percentage off" : "Amount off (₹)"}
+                    </Label>
+                    <Input
+                      id="waiverValue"
+                      name="waiverValue"
+                      type="number"
+                      min="0"
+                      max={waiverType === "percent" ? 100 : undefined}
+                      step={waiverType === "percent" ? "1" : "10"}
+                      value={waiverValue}
+                      onChange={(e) => setWaiverValue(e.target.value)}
+                      placeholder={waiverType === "percent" ? "30" : "500"}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {waiverType !== "none" && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="waiverScope" className="text-sm text-blue-700">Applies to</Label>
+                    <Select name="waiverScope" value={waiverScope} onValueChange={setWaiverScope}>
+                      <SelectTrigger id="waiverScope"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {WAIVER_SCOPES.map((t) => (
+                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="feeWaiverNote" className="text-sm text-blue-700">Reason</Label>
+                    <Input
+                      id="feeWaiverNote"
+                      name="feeWaiverNote"
+                      placeholder="e.g. Sibling discount, staff child"
+                      defaultValue={student.feeWaiverNote || ""}
+                    />
+                  </div>
+
+                  {preview.active && (
+                    <p className="text-sm text-blue-800 bg-blue-100/70 rounded-md px-3 py-2">
+                      Monthly fee {formatCurrency(student.monthlyFee)} →{" "}
+                      <span className="font-semibold">{formatCurrency(preview.effectiveMonthlyFee)}</span>
+                      {preview.annualDiscount > 0 && (
+                        <>
+                          {" • "}Annual {formatCurrency(student.annualFee)} →{" "}
+                          <span className="font-semibold">{formatCurrency(preview.effectiveAnnualFee)}</span>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </>
               )}
             </div>
 

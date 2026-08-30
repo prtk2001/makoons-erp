@@ -26,6 +26,8 @@ interface StudentListItem {
   leftReason: string | null;
   reviewNote: string | null;
   feeWaiver: boolean;
+  concessionLabel: string | null;
+  effectiveMonthlyFee: number;
   feeStatus: 'paid' | 'pending' | 'waiver';
   unpaidMonths: number;
   pendingAmount: number;
@@ -55,7 +57,9 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
       (student.contact ?? "").includes(q) ||
       (student.rollNumber ?? "").toLowerCase().includes(q);
     const matchesClass = classFilter === "All" || student.class === classFilter;
-    const matchesFee = feeFilter === "All" || student.feeStatus === feeFilter;
+    const matchesFee =
+      feeFilter === "All" ||
+      (feeFilter === "concession" ? student.feeWaiver : student.feeStatus === feeFilter);
     const matchesStatus =
       statusFilter === "All" ||
       (statusFilter === "active" ? student.isActive : !student.isActive);
@@ -68,6 +72,8 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
   );
   const pendingCount = inScope.filter(s => s.feeStatus === 'pending').length;
   const waiverCount = inScope.filter(s => s.feeStatus === 'waiver').length;
+  // Anyone on a concession, full or partial.
+  const concessionCount = inScope.filter(s => s.feeWaiver).length;
   const paidCount = inScope.filter(s => s.feeStatus === 'paid').length;
   const leftCount = students.filter(s => !s.isActive).length;
   const reviewCount = students.filter(s => s.reviewNote).length;
@@ -200,11 +206,11 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
           <div className="text-xs md:text-sm text-gray-600">Fee Pending</div>
         </button>
         <button
-          onClick={() => setFeeFilter(feeFilter === 'waiver' ? 'All' : 'waiver')}
-          className={`rounded-lg border p-2 md:p-3 text-center transition-colors ${feeFilter === 'waiver' ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-300' : 'bg-white border-gray-200 hover:bg-blue-50'}`}
+          onClick={() => setFeeFilter(feeFilter === 'concession' ? 'All' : 'concession')}
+          className={`rounded-lg border p-2 md:p-3 text-center transition-colors ${feeFilter === 'concession' ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-300' : 'bg-white border-gray-200 hover:bg-blue-50'}`}
         >
-          <div className="text-lg md:text-2xl font-bold text-blue-600">{waiverCount}</div>
-          <div className="text-xs md:text-sm text-gray-600">Fee Waiver</div>
+          <div className="text-lg md:text-2xl font-bold text-blue-600">{concessionCount}</div>
+          <div className="text-xs md:text-sm text-gray-600">Concessions</div>
         </button>
         <button
           onClick={() => setFeeFilter(feeFilter === 'paid' ? 'All' : 'paid')}
@@ -260,7 +266,7 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
               <SelectContent>
                 <SelectItem value="All">All Status</SelectItem>
                 <SelectItem value="pending">Fee Pending</SelectItem>
-                <SelectItem value="waiver">Fee Waiver</SelectItem>
+                <SelectItem value="concession">On concession</SelectItem>
                 <SelectItem value="paid">Fully Paid</SelectItem>
               </SelectContent>
             </Select>
@@ -300,6 +306,9 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                     <span className="text-amber-700">{student.unpaidMonths} month{student.unpaidMonths > 1 ? 's' : ''} pending</span>
                     <span className="font-medium text-amber-700">{formatCurrency(student.pendingAmount)}</span>
                   </div>
+                )}
+                {student.concessionLabel && (
+                  <p className="text-xs text-blue-700">🎓 {student.concessionLabel}</p>
                 )}
                 {!student.isActive && student.leftDate && (
                   <p className="text-xs text-gray-500">Left on {student.leftDate}{student.leftReason ? ` — ${student.leftReason}` : ""}</p>
@@ -367,6 +376,9 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${feeStatusConfig[student.feeStatus].color}`}>
                       {feeStatusConfig[student.feeStatus].label}
                     </span>
+                    {student.concessionLabel && (
+                      <div className="mt-1 text-xs text-blue-700">{student.concessionLabel}</div>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {student.feeStatus === 'pending' ? (

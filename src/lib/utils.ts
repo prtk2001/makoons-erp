@@ -93,48 +93,132 @@ export function currentAcademicMonth(now: Date = new Date()): string {
   return MONTHS[academicMonthIndex(now.getMonth())];
 }
 
+/** The concession fields as stored on a student. */
+export interface Concession {
+  feeWaiver: boolean;
+  waiverType: string;   // "none" | "amount" | "percent"
+  waiverValue: number;  // rupees off per month, or a percentage
+  waiverScope: string;  // "monthly" | "annual" | "both"
+}
+
 /**
- * Fee position for one student: what they owe, what they have paid and which
- * months are outstanding.
+ * Work out what a student's concession is worth.
+ *
+ * "amount" takes `waiverValue` rupees off each month's tuition and/or off the
+ * annual charge once, depending on scope. "percent" takes that percentage off.
+ * A 100% concession scoped to both is a full waiver.
+ */
+export function concessionFor(
+  student: Concession & { monthlyFee: number; annualFee: number }
+) {
+  const active = student.feeWaiver && student.waiverType !== "none" && student.waiverValue > 0;
+  if (!active) {
+    return {
+      active: false,
+      monthlyDiscount: 0,
+      annualDiscount: 0,
+      effectiveMonthlyFee: student.monthlyFee,
+      effectiveAnnualFee: student.annualFee,
+      label: null as string | null,
+      isFull: false,
+    };
+  }
+
+  const hitsMonthly = student.waiverScope === "monthly" || student.waiverScope === "both";
+  const hitsAnnual = student.waiverScope === "annual" || student.waiverScope === "both";
+
+  const cut = (base: number) =>
+    student.waiverType === "percent"
+      ? (base * Math.min(student.waiverValue, 100)) / 100
+      : Math.min(student.waiverValue, base);
+
+  const monthlyDiscount = hitsMonthly ? cut(student.monthlyFee) : 0;
+  const annualDiscount = hitsAnnual ? cut(student.annualFee) : 0;
+
+  const effectiveMonthlyFee = Math.max(0, student.monthlyFee - monthlyDiscount);
+  const effectiveAnnualFee = Math.max(0, student.annualFee - annualDiscount);
+
+  const scopeWord =
+    student.waiverScope === "both"
+      ? "all fees"
+      : student.waiverScope === "annual"
+      ? "annual fee"
+      : "monthly fee";
+  const label =
+    student.waiverType === "percent"
+      ? `${student.waiverValue}% off ${scopeWord}`
+      : `${formatCurrency(student.waiverValue)} off ${scopeWord}`;
+
+  return {
+    active: true,
+    monthlyDiscount,
+    annualDiscount,
+    effectiveMonthlyFee,
+    effectiveAnnualFee,
+    label,
+    isFull: effectiveMonthlyFee === 0 && effectiveAnnualFee === 0,
+  };
+}
+
+/**
+ * Fee position for one student: what they owe after any concession, what they
+ * have paid, and which months are outstanding.
  */
 export function computeFeeStatus(
-  student: {
+  student: Concession & {
     monthlyFee: number;
     annualFee: number;
     annualFeePaid: number;
-    feeWaiver: boolean;
     payments: { feeType: string; month: string | null; amount: number }[];
   },
   now: Date = new Date()
 ) {
   const due = monthsDueSoFar(now);
+  const c = concessionFor(student);
+  const perMonth = c.effectiveMonthlyFee;
+
   const paidByMonth = new Map<string, number>();
   for (const p of student.payments) {
     if (p.feeType === "monthly" && p.month) {
       paidByMonth.set(p.month, (paidByMonth.get(p.month) ?? 0) + p.amount);
     }
   }
-  const unpaidMonths = due.filter((m) => (paidByMonth.get(m) ?? 0) < student.monthlyFee);
-  const monthlyDue = due.length * student.monthlyFee;
-  const monthlyPaid = due.reduce((a, m) => a + Math.min(paidByMonth.get(m) ?? 0, student.monthlyFee), 0);
-  const annualPending = Math.max(0, student.annualFee - student.annualFeePaid);
-  const pendingAmount = student.feeWaiver ? 0 : Math.max(0, monthlyDue - monthlyPaid) + annualPending;
 
-  const status: "paid" | "pending" | "waiver" = student.feeWaiver
-    ? "waiver"
-    : pendingAmount > 0
-    ? "pending"
-    : "paid";
+  const unpaidMonths = perMonth > 0
+    ? due.filter((m) => (paidByMonth.get(m) ?? 0) < perMonth)
+    : [];
+  const monthlyDue = due.length * perMonth;
+  const monthlyPaid = due.reduce((a, m) => a + Math.min(paidByMonth.get(m) ?? 0, perMonth), 0);
+  const annualPending = Math.max(0, c.effectiveAnnualFee - student.annualFeePaid);
+  const pendingAmount = Math.max(0, monthlyDue - monthlyPaid) + annualPending;
+
+  const status: "paid" | "pending" | "waiver" =
+    c.isFull && pendingAmount === 0 ? "waiver" : pendingAmount > 0 ? "pending" : "paid";
 
   return {
     status,
+    concession: c,
     unpaidMonths,
     monthlyDue,
     monthlyPaid,
     annualPending,
     pendingAmount,
+    /** Total rupees this student is not being charged over the months due so far. */
+    discountGiven: due.length * c.monthlyDiscount + c.annualDiscount,
     /** How many months back the oldest unpaid month is — used for ageing buckets. */
     oldestUnpaidIndex: unpaidMonths.length ? due.indexOf(unpaidMonths[0]) : -1,
     monthsOverdue: unpaidMonths.length,
   };
 }
+
+export const WAIVER_TYPES = [
+  { value: "none", label: "No concession" },
+  { value: "amount", label: "Fixed amount (₹)" },
+  { value: "percent", label: "Percentage (%)" },
+] as const;
+
+export const WAIVER_SCOPES = [
+  { value: "monthly", label: "Monthly fee only" },
+  { value: "annual", label: "Annual fee only" },
+  { value: "both", label: "Monthly + annual" },
+] as const;

@@ -31,7 +31,8 @@ export default async function DashboardPage() {
   const students = await prisma.student.findMany({
     where: { isActive: true, session },
     select: {
-      annualFee: true, annualFeePaid: true, monthlyFee: true, feeWaiver: true,
+      annualFee: true, annualFeePaid: true, monthlyFee: true,
+      feeWaiver: true, waiverType: true, waiverValue: true, waiverScope: true,
       payments: { select: { feeType: true, month: true, amount: true } }
     }
   });

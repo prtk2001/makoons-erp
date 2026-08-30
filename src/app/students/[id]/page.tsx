@@ -48,9 +48,9 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
               <Badge variant={student.isActive ? "success" : "secondary"}>
                 {student.isActive ? "Active" : "Left school"}
               </Badge>
-              {student.feeWaiver && (
+              {fee.concession.label && (
                 <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
-                  Fee Waiver
+                  {fee.concession.label}
                 </span>
               )}
             </div>
@@ -112,7 +112,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
               </div>
               {student.feeWaiver && student.feeWaiverNote && (
                 <div className="sm:col-span-2">
-                  <p className="text-muted-foreground font-medium">Fee Waiver Note</p>
+                  <p className="text-muted-foreground font-medium">Concession Reason</p>
                   <p className="text-blue-700">{student.feeWaiverNote}</p>
                 </div>
               )}
@@ -132,16 +132,30 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                 <p>{formatCurrency(student.registrationFee)}</p>
               </div>
               <div>
-                <p className="text-muted-foreground font-medium">Monthly Fee Base</p>
-                <p>{formatCurrency(student.monthlyFee)}</p>
+                <p className="text-muted-foreground font-medium">Monthly Fee</p>
+                {fee.concession.monthlyDiscount > 0 ? (
+                  <p>
+                    <span className="line-through text-muted-foreground">{formatCurrency(student.monthlyFee)}</span>{" "}
+                    <span className="font-medium">{formatCurrency(fee.concession.effectiveMonthlyFee)}</span>
+                  </p>
+                ) : (
+                  <p>{formatCurrency(student.monthlyFee)}</p>
+                )}
               </div>
               <div>
                 <p className="text-muted-foreground font-medium">Annual Fee Total</p>
-                <p>{formatCurrency(student.annualFee)}</p>
+                {fee.concession.annualDiscount > 0 ? (
+                  <p>
+                    <span className="line-through text-muted-foreground">{formatCurrency(student.annualFee)}</span>{" "}
+                    <span className="font-medium">{formatCurrency(fee.concession.effectiveAnnualFee)}</span>
+                  </p>
+                ) : (
+                  <p>{formatCurrency(student.annualFee)}</p>
+                )}
               </div>
               <div>
                 <p className="text-muted-foreground font-medium">Annual Fee Paid</p>
-                <p className={student.annualFeePaid >= student.annualFee ? "text-emerald-600 font-medium" : "text-amber-600 font-medium"}>
+                <p className={student.annualFeePaid >= fee.concession.effectiveAnnualFee ? "text-emerald-600 font-medium" : "text-amber-600 font-medium"}>
                   {formatCurrency(student.annualFeePaid)}
                 </p>
               </div>
@@ -156,7 +170,12 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
               <div>
                 <p className="text-muted-foreground font-medium">Total Outstanding</p>
                 <p className={fee.pendingAmount ? "text-amber-600 font-bold" : "text-emerald-600 font-bold"}>
-                  {student.feeWaiver ? "Waived" : formatCurrency(fee.pendingAmount)}
+                  {formatCurrency(fee.pendingAmount)}
+                  {fee.discountGiven > 0 && (
+                    <span className="ml-1 text-xs font-normal text-blue-700">
+                      (after {formatCurrency(fee.discountGiven)} concession)
+                    </span>
+                  )}
                 </p>
               </div>
             </div>

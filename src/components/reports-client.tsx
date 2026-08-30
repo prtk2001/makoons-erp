@@ -49,6 +49,7 @@ interface Defaulter {
   parentName: string;
   contact: string | null;
   monthlyFee: number;
+  concessionLabel: string | null;
   unpaidMonths: string[];
   monthsOverdue: number;
   annualPending: number;
@@ -398,6 +399,9 @@ export function ReportsClient({
                       <td className="px-4 py-3">
                         <div className="font-medium">{d.name}</div>
                         <div className="text-xs text-muted-foreground">{d.parentName}</div>
+                        {d.concessionLabel && (
+                          <div className="text-xs text-blue-700">{d.concessionLabel}</div>
+                        )}
                       </td>
                       <td className="px-4 py-3">{d.class}</td>
                       <td className="px-4 py-3">{d.contact || "-"}</td>
