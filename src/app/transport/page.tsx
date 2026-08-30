@@ -33,6 +33,10 @@ export default async function TransportPage() {
         <p className="text-muted-foreground mt-2">
           Manage transport routes, fees, and monthly payments for students.
         </p>
+        <p className="mt-2 text-sm">
+          <span className="font-semibold text-slate-900">{transportStudents.length}</span>
+          <span className="text-muted-foreground"> students currently using the van</span>
+        </p>
       </div>
       
       <TransportClient 

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
+import { getCurrentSession } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 
 export async function addStaff(data: any) {
@@ -95,4 +96,74 @@ export async function reactivateStaff(id: number) {
   revalidatePath("/staff");
   revalidatePath("/reports");
   revalidatePath("/");
+}
+
+/**
+ * Raise a staff member's salary by a percentage from a given month.
+ * The change is recorded so past months keep the figure they were paid on.
+ */
+export async function raiseSalary(
+  staffId: number,
+  percentage: number,
+  fromMonth: string,
+  note?: string
+) {
+  const staff = await prisma.staff.findUnique({ where: { id: staffId } });
+  if (!staff) throw new Error("Staff not found");
+
+  const oldSalary = staff.salary;
+  const factor = 1 + percentage / 100;
+  const newSalary = Math.round(oldSalary * factor * 100) / 100;
+  // Scale the per-day rate by the same factor rather than recomputing it from
+  // a 30-day month — some staff are on a different divisor.
+  const newPerDay = Math.round(staff.perDayRate * factor * 100) / 100;
+
+  await prisma.$transaction([
+    prisma.salaryChange.create({
+      data: {
+        staffId,
+        fromMonth,
+        oldSalary,
+        newSalary,
+        percentage,
+        note: note || null,
+        session: getCurrentSession(),
+      },
+    }),
+    prisma.staff.update({
+      where: { id: staffId },
+      data: { salary: newSalary, perDayRate: newPerDay },
+    }),
+  ]);
+
+  revalidatePath("/staff");
+  revalidatePath("/reports");
+  revalidatePath("/");
+  return { oldSalary, newSalary };
+}
+
+/** Undo a salary revision, putting the previous figure back. */
+export async function undoSalaryChange(changeId: number) {
+  const change = await prisma.salaryChange.findUnique({ where: { id: changeId } });
+  if (!change) return;
+  const staff = await prisma.staff.findUnique({ where: { id: change.staffId } });
+  if (!staff) return;
+
+  // Reverse the same factor the raise applied, so the original per-day rate
+  // comes back even when it was not simply salary / 30.
+  const ratio = change.newSalary ? change.oldSalary / change.newSalary : 1;
+
+  await prisma.$transaction([
+    prisma.staff.update({
+      where: { id: change.staffId },
+      data: {
+        salary: change.oldSalary,
+        perDayRate: Math.round(staff.perDayRate * ratio * 100) / 100,
+      },
+    }),
+    prisma.salaryChange.delete({ where: { id: changeId } }),
+  ]);
+
+  revalidatePath("/staff");
+  revalidatePath("/reports");
 }

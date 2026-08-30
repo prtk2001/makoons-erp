@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES, concessionFor } from "@/lib/utils"
-import { recordPayment } from "@/app/fees/actions"
+import { recordPayment, receiptNoExists } from "@/app/fees/actions"
 
 type StudentWithPayments = any // Type appropriately based on Prisma structure
 
@@ -32,6 +32,8 @@ export function FeeCollectionClient({
   )
   const [month, setMonth] = useState<string>(MONTHS[0])
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0])
+  const [receiptNo, setReceiptNo] = useState("")
+  const [receiptWarning, setReceiptWarning] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const filteredStudents = useMemo(() => {
@@ -83,10 +85,13 @@ export function FeeCollectionClient({
     if (feeType === 'monthly') formData.append("month", month)
     formData.append("amount", amount)
     formData.append("date", date)
-    
+    formData.append("receiptNo", receiptNo)
+
     await recordPayment(formData)
     setIsSubmitting(false)
     setAmount("")
+    setReceiptNo("")
+    setReceiptWarning(null)
   }
 
   return (
@@ -265,8 +270,32 @@ export function FeeCollectionClient({
                       onChange={(e) => setDate(e.target.value)}
                     />
                   </div>
+
+                  <div className="space-y-2">
+                    <Label>Receipt No.</Label>
+                    <Input
+                      placeholder="From the printed receipt"
+                      value={receiptNo}
+                      onChange={(e) => { setReceiptNo(e.target.value); setReceiptWarning(null) }}
+                      onBlur={async (e) => {
+                        const v = e.target.value.trim()
+                        setReceiptWarning(v && await receiptNoExists(v)
+                          ? `Receipt ${v} is already recorded this session.`
+                          : null)
+                      }}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Leave blank to generate one automatically.
+                    </p>
+                  </div>
                 </div>
-                
+
+                {receiptWarning && (
+                  <p className="text-sm text-amber-700 bg-amber-50 rounded-md px-3 py-2">
+                    {receiptWarning}
+                  </p>
+                )}
+
                 <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? "Recording..." : "Record Payment"}
                 </Button>

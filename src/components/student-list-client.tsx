@@ -140,6 +140,15 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                   <Label htmlFor="contact">Contact Number</Label>
                   <Input id="contact" name="contact" placeholder="9876543210" />
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="joinDate">Joining Date</Label>
+                  <Input
+                    id="joinDate"
+                    name="joinDate"
+                    type="date"
+                    defaultValue={new Date().toISOString().split("T")[0]}
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">

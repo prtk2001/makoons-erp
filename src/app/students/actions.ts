@@ -32,6 +32,7 @@ export async function addStudent(formData: FormData) {
   const contact = formData.get("contact") as string;
   const address = formData.get("address") as string;
   const studentClass = formData.get("class") as string;
+  const joinDate = formData.get("joinDate") as string;
   const registrationFee = parseFloat(formData.get("registrationFee") as string) || 0;
   const annualFee = parseFloat(formData.get("annualFee") as string) || 0;
   const monthlyFee = parseFloat(formData.get("monthlyFee") as string) || 0;
@@ -49,6 +50,7 @@ export async function addStudent(formData: FormData) {
       address: address || null,
       class: studentClass,
       session,
+      joinDate: joinDate || null,
       registrationDate,
       registrationFee,
       annualFee,
@@ -102,7 +104,8 @@ export async function updateStudent(id: number, formData: FormData) {
   const contact = formData.get("contact") as string;
   const address = formData.get("address") as string;
   const studentClass = formData.get("class") as string;
-  
+  const joinDate = formData.get("joinDate") as string;
+
   // Note: Fees should generally be updated through specific fee actions or adjusted carefully, but we'll allow it here.
   const annualFeeStr = formData.get("annualFee");
   const monthlyFeeStr = formData.get("monthlyFee");
@@ -115,6 +118,7 @@ export async function updateStudent(id: number, formData: FormData) {
     contact: contact || null,
     address: address || null,
     class: studentClass,
+    joinDate: joinDate || null,
     isActive,
     ...readConcession(formData),
   };

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function AttendancePage({
   searchParams,
 }: {
-  searchParams: { date?: string; class?: string };
+  searchParams: { date?: string; class?: string; who?: string };
 }) {
   const session = getCurrentSession();
   const date = searchParams.date || new Date().toISOString().split("T")[0];
@@ -26,6 +26,17 @@ export default async function AttendancePage({
   const marks = await prisma.studentAttendance.findMany({
     where: { date },
     select: { studentId: true, status: true },
+  });
+
+  const staff = await prisma.staff.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, role: true },
+    orderBy: { name: "asc" },
+  });
+
+  const staffMarks = await prisma.staffDailyAttendance.findMany({
+    where: { date },
+    select: { staffId: true, status: true },
   });
 
   // Last 30 register days, for the summary strip.
@@ -44,6 +55,9 @@ export default async function AttendancePage({
       students={students}
       marks={Object.fromEntries(marks.map((m) => [m.studentId, m.status]))}
       recent={recent.map((r) => ({ date: r.date, status: r.status, count: r._count._all }))}
+      staff={staff}
+      staffMarks={Object.fromEntries(staffMarks.map((m) => [m.staffId, m.status]))}
+      initialTab={searchParams.who === "staff" ? "staff" : "students"}
     />
   );
 }

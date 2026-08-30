@@ -4,14 +4,16 @@ import {
   computeFeeStatus,
   concessionFor,
   currentAcademicMonth,
+  expenseAmountFor,
   getCurrentSession,
   monthsDueSoFar,
+  serviceDues,
 } from "@/lib/utils";
 import { ReportsClient } from "@/components/reports-client";
 
 export const metadata = {
   title: "Reports | Makoons ERP",
-  description: "Monthly fee collection, pending dues and profit & loss",
+  description: "Monthly collection, dues, attendance and profit & loss",
 };
 
 export const dynamic = "force-dynamic";
@@ -21,163 +23,202 @@ export default async function ReportsPage() {
   const due = monthsDueSoFar();
   const sessionStartYear = parseInt(session.slice(0, 4), 10);
 
-  const [students, expenses, staff, transportPayments, cctvPayments] = await Promise.all([
-    prisma.student.findMany({
-      where: { session },
-      select: {
-        id: true,
-        name: true,
-        class: true,
-        contact: true,
-        parentName: true,
-        isActive: true,
-        monthlyFee: true,
-        annualFee: true,
-        annualFeePaid: true,
-        feeWaiver: true,
-        waiverType: true,
-        waiverValue: true,
-        waiverScope: true,
-        payments: { select: { feeType: true, month: true, amount: true, date: true } },
-      },
-      orderBy: { name: "asc" },
-    }),
-    prisma.expense.findMany({ where: { session } }),
-    prisma.staff.findMany({ select: { salary: true, isActive: true } }),
-    prisma.transportPayment.findMany({ where: { session }, select: { month: true, amountReceived: true } }),
-    prisma.cCTVPayment.findMany({ where: { session }, select: { month: true, amountReceived: true } }),
-  ]);
+  const [students, expenses, staff, salaryRecords, studentAttendance, staffAttendance] =
+    await Promise.all([
+      prisma.student.findMany({
+        where: { session },
+        select: {
+          id: true, name: true, class: true, contact: true, parentName: true,
+          isActive: true, monthlyFee: true, annualFee: true, annualFeePaid: true,
+          feeWaiver: true, waiverType: true, waiverValue: true, waiverScope: true,
+          payments: { select: { feeType: true, month: true, amount: true, date: true } },
+          transportInfo: { select: { monthlyFee: true, startDate: true, route: true, payments: { select: { month: true, amountReceived: true } } } },
+          cctvInfo: { select: { monthlyRate: true, installDate: true, payments: { select: { month: true, amountReceived: true } } } },
+          dayCareInfo: { select: { monthlyRate: true, payments: { select: { month: true, amountReceived: true } } } },
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.expense.findMany({ where: { session }, include: { monthly: true } }),
+      prisma.staff.findMany({ select: { id: true, name: true, role: true, salary: true, isActive: true } }),
+      prisma.staffAttendance.findMany({ where: { session }, select: { month: true, salaryPaid: true, advancePaid: true } }),
+      prisma.studentAttendance.groupBy({ by: ["studentId", "status"], where: { session }, _count: { _all: true } }),
+      prisma.staffDailyAttendance.groupBy({ by: ["staffId", "status"], where: { session }, _count: { _all: true } }),
+    ]);
 
   const active = students.filter((s) => s.isActive);
 
-  // ---- collection and dues, month by month ---------------------------------
+  // ---- per-student dues: tuition and each service --------------------------
+  const dues = active.map((s) => {
+    const fee = computeFeeStatus(s);
+    const transport = s.transportInfo
+      ? serviceDues({ monthlyFee: s.transportInfo.monthlyFee, startDate: s.transportInfo.startDate, payments: s.transportInfo.payments })
+      : null;
+    const cctv = s.cctvInfo
+      ? serviceDues({ monthlyFee: s.cctvInfo.monthlyRate, startDate: s.cctvInfo.installDate, payments: s.cctvInfo.payments })
+      : null;
+    const dayCare = s.dayCareInfo
+      ? serviceDues({ monthlyFee: s.dayCareInfo.monthlyRate, startDate: null, payments: s.dayCareInfo.payments })
+      : null;
+
+    return {
+      id: s.id,
+      name: s.name,
+      class: s.class,
+      parentName: s.parentName,
+      contact: s.contact,
+      concessionLabel: fee.concession.label,
+      tuition: {
+        perMonth: fee.concession.effectiveMonthlyFee,
+        unpaidMonths: fee.unpaidMonths,
+        annualPending: fee.annualPending,
+        pending: fee.pendingAmount,
+      },
+      transport: transport && {
+        perMonth: s.transportInfo!.monthlyFee, route: s.transportInfo!.route,
+        unpaidMonths: transport.unpaidMonths, pending: transport.pending,
+      },
+      cctv: cctv && { perMonth: s.cctvInfo!.monthlyRate, unpaidMonths: cctv.unpaidMonths, pending: cctv.pending },
+      dayCare: dayCare && { perMonth: s.dayCareInfo!.monthlyRate, unpaidMonths: dayCare.unpaidMonths, pending: dayCare.pending },
+      totalPending:
+        fee.pendingAmount + (transport?.pending ?? 0) + (cctv?.pending ?? 0) + (dayCare?.pending ?? 0),
+    };
+  });
+
+  // ---- month by month -------------------------------------------------------
   const monthly = MONTHS.map((month) => {
     const isDue = due.includes(month);
 
     const tuitionCollected = students.reduce(
-      (a, s) =>
-        a + s.payments.filter((p) => p.feeType === "monthly" && p.month === month)
-                      .reduce((b, p) => b + p.amount, 0),
-      0
-    );
-    // Registration, annual and uniform receipts are dated rather than month-tagged,
-    // so they are placed by receipt date. Receipts dated before the session starts
-    // (pre-admission payments) or with an unusable date fall into April so that no
-    // money is lost from the breakdown.
+      (a, s) => a + s.payments.filter((p) => p.feeType === "monthly" && p.month === month).reduce((b, p) => b + p.amount, 0), 0);
     const otherCollected = students.reduce(
-      (a, s) =>
-        a + s.payments
-              .filter((p) => p.feeType !== "monthly" && bucketMonth(p.date, sessionStartYear) === month)
-              .reduce((b, p) => b + p.amount, 0),
-      0
-    );
-    const transport = transportPayments
-      .filter((p) => p.month === month)
-      .reduce((a, p) => a + p.amountReceived, 0);
-    const cctv = cctvPayments
-      .filter((p) => p.month === month)
-      .reduce((a, p) => a + p.amountReceived, 0);
+      (a, s) => a + s.payments.filter((p) => p.feeType !== "monthly" && bucketMonth(p.date, sessionStartYear) === month).reduce((b, p) => b + p.amount, 0), 0);
+    const transport = students.reduce(
+      (a, s) => a + (s.transportInfo?.payments.filter((p) => p.month === month).reduce((b, p) => b + p.amountReceived, 0) ?? 0), 0);
+    const cctv = students.reduce(
+      (a, s) => a + (s.cctvInfo?.payments.filter((p) => p.month === month).reduce((b, p) => b + p.amountReceived, 0) ?? 0), 0);
+    const dayCare = students.reduce(
+      (a, s) => a + (s.dayCareInfo?.payments.filter((p) => p.month === month).reduce((b, p) => b + p.amountReceived, 0) ?? 0), 0);
 
-    // Expected tuition = what enrolled students owe after any concession.
-    const expected = isDue
-      ? active.reduce((a, s) => a + concessionFor(s).effectiveMonthlyFee, 0)
-      : 0;
+    const expected = isDue ? active.reduce((a, s) => a + concessionFor(s).effectiveMonthlyFee, 0) : 0;
 
-    const fixed = expenses
-      .filter((e) => e.type === "fixed")
-      .reduce((a, e) => a + (e.actualAmount ?? e.amount), 0);
-    // One-time expenses without a month are session-level; book them in April
-    // so the yearly total is right and nothing is silently dropped.
-    const oneTime = expenses
-      .filter((e) => e.type !== "fixed" && (e.month ?? "April") === month)
-      .reduce((a, e) => a + (e.actualAmount ?? e.amount), 0);
+    // What is still owed for this specific month, split by category.
+    const owed = isDue
+      ? dues.reduce(
+          (acc, d) => ({
+            tuition: acc.tuition + (d.tuition.unpaidMonths.includes(month) ? d.tuition.perMonth : 0),
+            transport: acc.transport + (d.transport?.unpaidMonths.includes(month) ? d.transport.perMonth : 0),
+            cctv: acc.cctv + (d.cctv?.unpaidMonths.includes(month) ? d.cctv.perMonth : 0),
+            dayCare: acc.dayCare + (d.dayCare?.unpaidMonths.includes(month) ? d.dayCare.perMonth : 0),
+            students: acc.students + (
+              d.tuition.unpaidMonths.includes(month) ||
+              d.transport?.unpaidMonths.includes(month) ||
+              d.cctv?.unpaidMonths.includes(month) ||
+              d.dayCare?.unpaidMonths.includes(month) ? 1 : 0),
+          }),
+          { tuition: 0, transport: 0, cctv: 0, dayCare: 0, students: 0 }
+        )
+      : { tuition: 0, transport: 0, cctv: 0, dayCare: 0, students: 0 };
 
-    const income = tuitionCollected + otherCollected + transport + cctv;
-    const spend = isDue ? fixed + oneTime : 0;
+    const spend = isDue ? expenses.reduce((a, e) => a + expenseAmountFor(e, month), 0) : 0;
+    const income = tuitionCollected + otherCollected + transport + cctv + dayCare;
 
     return {
-      month,
-      isDue,
-      tuitionCollected,
-      otherCollected,
-      transport,
-      cctv,
-      income,
-      expected,
-      pending: Math.max(0, expected - tuitionCollected),
-      fixedExpenses: isDue ? fixed : 0,
-      oneTimeExpenses: isDue ? oneTime : 0,
+      month, isDue, tuitionCollected, otherCollected, transport, cctv, dayCare, income, expected,
+      pending: owed.tuition + owed.transport + owed.cctv + owed.dayCare,
+      owed,
       expenses: spend,
       net: income - spend,
     };
   });
 
-  // ---- defaulters, with ageing ---------------------------------------------
-  const defaulters = active
-    .map((s) => {
-      const fee = computeFeeStatus(s);
+  // ---- attendance -----------------------------------------------------------
+  const attByStudent = new Map<number, { present: number; absent: number; late: number }>();
+  for (const r of studentAttendance) {
+    const e = attByStudent.get(r.studentId) ?? { present: 0, absent: 0, late: 0 };
+    if (r.status === "present") e.present += r._count._all;
+    if (r.status === "absent") e.absent += r._count._all;
+    if (r.status === "late") e.late += r._count._all;
+    attByStudent.set(r.studentId, e);
+  }
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const attendance = Array.from(attByStudent.entries())
+    .map(([id, c]) => {
+      const s = byId.get(id);
+      const marked = c.present + c.absent + c.late;
       return {
-        id: s.id,
-        name: s.name,
-        class: s.class,
-        parentName: s.parentName,
-        contact: s.contact,
-        monthlyFee: fee.concession.effectiveMonthlyFee,
-        concessionLabel: fee.concession.label,
-        unpaidMonths: fee.unpaidMonths,
-        monthsOverdue: fee.monthsOverdue,
-        annualPending: fee.annualPending,
-        pendingAmount: fee.pendingAmount,
-        status: fee.status,
+        id, name: s?.name ?? `#${id}`, class: s?.class ?? "-",
+        present: c.present, absent: c.absent, late: c.late, marked,
+        rate: marked ? Math.round(((c.present + c.late) / marked) * 100) : 0,
       };
     })
-    .filter((s) => s.status === "pending")
-    .sort((a, b) => b.pendingAmount - a.pendingAmount);
+    .sort((a, b) => a.rate - b.rate);
 
-  const ageing = {
-    "1 month": defaulters.filter((d) => d.monthsOverdue === 1).length,
-    "2 months": defaulters.filter((d) => d.monthsOverdue === 2).length,
-    "3 months": defaulters.filter((d) => d.monthsOverdue === 3).length,
-    "4+ months": defaulters.filter((d) => d.monthsOverdue >= 4).length,
-  };
+  const attendanceByClass: Record<string, { present: number; absent: number; late: number; students: number }> = {};
+  for (const s of active) {
+    const c = attByStudent.get(s.id);
+    const e = attendanceByClass[s.class] ?? { present: 0, absent: 0, late: 0, students: 0 };
+    e.students += 1;
+    if (c) { e.present += c.present; e.absent += c.absent; e.late += c.late; }
+    attendanceByClass[s.class] = e;
+  }
 
-  // ---- session totals -------------------------------------------------------
+  const staffAtt = staff
+    .map((st) => {
+      const rows = staffAttendance.filter((r) => r.staffId === st.id);
+      const pick = (k: string) => rows.filter((r) => r.status === k).reduce((a, r) => a + r._count._all, 0);
+      const present = pick("present"), late = pick("late"), absent = pick("absent");
+      const marked = present + late + absent;
+      return {
+        id: st.id, name: st.name, role: st.role, isActive: st.isActive,
+        present, absent, late, marked,
+        rate: marked ? Math.round(((present + late) / marked) * 100) : 0,
+      };
+    })
+    .filter((s) => s.marked > 0 || s.isActive)
+    .sort((a, b) => a.rate - b.rate);
+
+  // ---- totals ---------------------------------------------------------------
+  const salaryPaid = salaryRecords.reduce((a, r) => a + r.salaryPaid + r.advancePaid, 0);
   const totals = {
     collected: monthly.reduce((a, m) => a + m.income, 0),
     expenses: monthly.reduce((a, m) => a + m.expenses, 0),
-    outstanding: defaulters.reduce((a, d) => a + d.pendingAmount, 0),
+    outstanding: dues.reduce((a, d) => a + d.totalPending, 0),
+    tuitionOutstanding: dues.reduce((a, d) => a + d.tuition.pending, 0),
+    transportOutstanding: dues.reduce((a, d) => a + (d.transport?.pending ?? 0), 0),
+    cctvOutstanding: dues.reduce((a, d) => a + (d.cctv?.pending ?? 0), 0),
+    dayCareOutstanding: dues.reduce((a, d) => a + (d.dayCare?.pending ?? 0), 0),
     activeStudents: active.length,
     leftStudents: students.length - active.length,
     activeStaff: staff.filter((s) => s.isActive).length,
     monthlySalaryBill: staff.filter((s) => s.isActive).reduce((a, s) => a + s.salary, 0),
+    salaryPaid,
+    onTransport: active.filter((s) => s.transportInfo).length,
+    onCctv: active.filter((s) => s.cctvInfo).length,
+    onDayCare: active.filter((s) => s.dayCareInfo).length,
   };
 
   return (
     <ReportsClient
       monthly={monthly}
-      defaulters={defaulters}
-      ageing={ageing}
+      dues={dues.filter((d) => d.totalPending > 0).sort((a, b) => b.totalPending - a.totalPending)}
       totals={{ ...totals, net: totals.collected - totals.expenses }}
       currentMonth={currentAcademicMonth()}
       expenses={expenses.map((e) => ({
-        id: e.id,
-        type: e.type,
-        category: e.category,
-        amount: e.amount,
-        actualAmount: e.actualAmount,
-        month: e.month,
+        id: e.id, type: e.type, category: e.category, amount: e.amount,
+        actualAmount: e.actualAmount, month: e.month,
+        monthly: e.monthly.map((m) => ({ month: m.month, amount: m.amount })),
       }))}
+      attendance={attendance}
+      attendanceByClass={attendanceByClass}
+      staffAttendance={staffAtt}
     />
   );
 }
 
 /**
- * Place a dated receipt into a session month.
- *
- * The session runs April of `startYear` to March of the next year. Receipts
- * outside that window (carried-over admissions, typos in the source sheets) and
- * receipts with no usable date are booked to April, so every rupee appears
- * exactly once in the monthly breakdown.
+ * Place a dated receipt into a session month. Receipts outside the session
+ * window and receipts with no usable date are booked to April, so every rupee
+ * appears exactly once in the monthly breakdown.
  */
 function bucketMonth(date: string | null, startYear: number): string {
   if (!date) return "April";

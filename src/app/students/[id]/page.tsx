@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CreditCard } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { computeFeeStatus, formatCurrency, formatDate } from "@/lib/utils";
+import { computeFeeStatus, formatCurrency, formatDate, serviceDues } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,9 +19,10 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
   const student = await prisma.student.findUnique({
     where: { id: studentId },
     include: {
-      payments: {
-        orderBy: { createdAt: "desc" }
-      }
+      payments: { orderBy: { createdAt: "desc" } },
+      transportInfo: { include: { payments: true } },
+      cctvInfo: { include: { payments: true } },
+      dayCareInfo: { include: { payments: true } },
     }
   });
 
@@ -31,6 +32,47 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
 
   const totalPayments = student.payments.reduce((acc, curr) => acc + curr.amount, 0);
   const fee = computeFeeStatus(student);
+
+  // Services are billed monthly and separately from tuition.
+  const services = [
+    student.transportInfo && {
+      name: "Transport",
+      rate: student.transportInfo.monthlyFee,
+      route: student.transportInfo.route,
+      ...serviceDues({
+        monthlyFee: student.transportInfo.monthlyFee,
+        startDate: student.transportInfo.startDate,
+        payments: student.transportInfo.payments,
+      }),
+    },
+    student.cctvInfo && {
+      name: "CCTV",
+      rate: student.cctvInfo.monthlyRate,
+      route: null,
+      ...serviceDues({
+        monthlyFee: student.cctvInfo.monthlyRate,
+        startDate: student.cctvInfo.installDate,
+        payments: student.cctvInfo.payments,
+      }),
+    },
+    student.dayCareInfo && {
+      name: "Day Care",
+      rate: student.dayCareInfo.monthlyRate,
+      route: null,
+      ...serviceDues({
+        monthlyFee: student.dayCareInfo.monthlyRate,
+        startDate: null,
+        payments: student.dayCareInfo.payments,
+      }),
+    },
+  ].filter(Boolean) as {
+    name: string; rate: number; route: string | null;
+    monthsDue: string[]; unpaidMonths: string[]; expected: number;
+    collected: number; pending: number; totalReceived: number;
+  }[];
+
+  const servicesPending = services.reduce((a, s) => a + s.pending, 0);
+  const totalOwed = fee.pendingAmount + servicesPending;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -101,6 +143,10 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
               <div>
                 <p className="text-muted-foreground font-medium">Date of Birth</p>
                 <p>{formatDate(student.dob)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground font-medium">Joined School</p>
+                <p>{formatDate(student.joinDate)}</p>
               </div>
               <div>
                 <p className="text-muted-foreground font-medium">Registration Date</p>
@@ -182,6 +228,65 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
           </CardContent>
         </Card>
       </div>
+
+      {services.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Services</CardTitle>
+            <CardDescription>
+              Transport, CCTV and day care are billed monthly, separately from tuition.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left min-w-[560px]">
+                <thead className="bg-muted/50 text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Service</th>
+                    <th className="px-4 py-2 font-medium">Monthly rate</th>
+                    <th className="px-4 py-2 font-medium">Months billed</th>
+                    <th className="px-4 py-2 font-medium">Received</th>
+                    <th className="px-4 py-2 font-medium text-right">Pending</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {services.map((sv) => (
+                    <tr key={sv.name}>
+                      <td className="px-4 py-2 font-medium">
+                        {sv.name}
+                        {sv.route && <span className="ml-2 text-xs text-muted-foreground">{sv.route}</span>}
+                      </td>
+                      <td className="px-4 py-2">{formatCurrency(sv.rate)}</td>
+                      <td className="px-4 py-2">
+                        {sv.monthsDue.length}
+                        {sv.unpaidMonths.length > 0 && (
+                          <span className="ml-2 text-xs text-amber-700">
+                            unpaid: {sv.unpaidMonths.map((m) => m.slice(0, 3)).join(", ")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-emerald-600">{formatCurrency(sv.totalReceived)}</td>
+                      <td className={`px-4 py-2 text-right font-medium ${sv.pending ? "text-amber-700" : "text-emerald-600"}`}>
+                        {formatCurrency(sv.pending)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-muted/50 font-medium">
+                  <tr>
+                    <td className="px-4 py-2" colSpan={4}>Tuition {formatCurrency(fee.pendingAmount)} + services {formatCurrency(servicesPending)}</td>
+                    <td className="px-4 py-2 text-right">
+                      <span className={totalOwed ? "text-amber-700" : "text-emerald-600"}>
+                        {formatCurrency(totalOwed)} due
+                      </span>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

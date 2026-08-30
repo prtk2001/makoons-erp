@@ -38,6 +38,13 @@ export default async function ServicesPage() {
         <p className="text-muted-foreground mt-2">
           Manage CCTV and Day Care enrollments and payments.
         </p>
+        <p className="mt-2 text-sm">
+          <span className="font-semibold text-slate-900">{cctvStudents.length}</span>
+          <span className="text-muted-foreground"> on CCTV</span>
+          <span className="text-muted-foreground"> • </span>
+          <span className="font-semibold text-slate-900">{dayCareStudents.length}</span>
+          <span className="text-muted-foreground"> in day care</span>
+        </p>
       </div>
       
       <ServicesClient 

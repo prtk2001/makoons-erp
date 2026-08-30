@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 export default async function StaffPage() {
   const staff = await prisma.staff.findMany({
     include: {
-      attendance: true
+      attendance: true,
+      salaryChanges: { orderBy: { createdAt: "desc" } },
     },
     orderBy: [{ isActive: "desc" }, { name: "asc" }]
   });

@@ -79,6 +79,10 @@ export function StudentDetailActions({ student }: { student: Student }) {
                 <Label htmlFor="contact">Contact Number</Label>
                 <Input id="contact" name="contact" defaultValue={student.contact || ""} />
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="joinDate">Joining Date</Label>
+                <Input id="joinDate" name="joinDate" type="date" defaultValue={student.joinDate || ""} />
+              </div>
             </div>
 
             <div className="space-y-2">

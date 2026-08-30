@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CLASSES } from "@/lib/utils";
-import { saveAttendance, type AttendanceStatus } from "@/app/attendance/actions";
+import { saveAttendance, saveStaffAttendance, type AttendanceStatus } from "@/app/attendance/actions";
 
 interface Student {
   id: number;
@@ -25,12 +25,21 @@ interface Student {
   rollNumber: string | null;
 }
 
+interface StaffMember {
+  id: number;
+  name: string;
+  role: string;
+}
+
 interface Props {
   date: string;
   initialClass: string;
   students: Student[];
   marks: Record<number, string>;
   recent: { date: string; status: string; count: number }[];
+  staff: StaffMember[];
+  staffMarks: Record<number, string>;
+  initialTab: "students" | "staff";
 }
 
 const OPTIONS: { value: AttendanceStatus; label: string; icon: React.ReactNode; on: string }[] = [
@@ -39,32 +48,58 @@ const OPTIONS: { value: AttendanceStatus; label: string; icon: React.ReactNode; 
   { value: "late", label: "L", icon: <Clock className="h-3.5 w-3.5" />, on: "bg-amber-500 text-white border-amber-500" },
 ];
 
-export function AttendanceClient({ date, initialClass, students, marks, recent }: Props) {
+export function AttendanceClient({
+  date,
+  initialClass,
+  students,
+  marks,
+  recent,
+  staff,
+  staffMarks,
+  initialTab,
+}: Props) {
   const router = useRouter();
+  const [who, setWho] = useState<"students" | "staff">(initialTab);
   const [day, setDay] = useState(date);
   const [classFilter, setClassFilter] = useState(initialClass);
   const [state, setState] = useState<Record<number, AttendanceStatus>>(
     () => marks as Record<number, AttendanceStatus>
   );
+  const [staffState, setStaffState] = useState<Record<number, AttendanceStatus>>(
+    () => staffMarks as Record<number, AttendanceStatus>
+  );
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  const onStaff = who === "staff";
 
   const visible = useMemo(
     () => (classFilter === "All" ? students : students.filter((s) => s.class === classFilter)),
     [students, classFilter]
   );
 
+  // One list, one state map — whichever register is on screen.
+  const rows: { id: number; primary: string; secondary: string }[] = onStaff
+    ? staff.map((s) => ({ id: s.id, primary: s.name, secondary: s.role }))
+    : visible.map((s) => ({
+        id: s.id,
+        primary: s.name,
+        secondary: s.class + (s.rollNumber ? ` • ${s.rollNumber}` : ""),
+      }));
+  const marksFor = onStaff ? staffState : state;
+  const setMarks = onStaff ? setStaffState : setState;
+
   const counts = useMemo(() => {
     const c = { present: 0, absent: 0, late: 0, unmarked: 0 };
-    for (const s of visible) {
-      const v = state[s.id];
+    for (const s of rows) {
+      const v = marksFor[s.id];
       if (v === "present") c.present++;
       else if (v === "absent") c.absent++;
       else if (v === "late") c.late++;
       else c.unmarked++;
     }
     return c;
-  }, [visible, state]);
+  }, [rows, marksFor]);
 
   function go(nextDate: string, nextClass: string) {
     const p = new URLSearchParams();
@@ -74,19 +109,26 @@ export function AttendanceClient({ date, initialClass, students, marks, recent }
   }
 
   function markAll(status: AttendanceStatus) {
-    setState((prev) => {
+    setMarks((prev) => {
       const next = { ...prev };
-      for (const s of visible) next[s.id] = status;
+      for (const s of rows) next[s.id] = status;
       return next;
     });
   }
 
   async function onSave() {
     setSaving(true);
-    const payload = visible
-      .filter((s) => state[s.id])
-      .map((s) => ({ studentId: s.id, status: state[s.id] }));
-    await saveAttendance(day, payload);
+    if (onStaff) {
+      await saveStaffAttendance(
+        day,
+        rows.filter((s) => staffState[s.id]).map((s) => ({ staffId: s.id, status: staffState[s.id] }))
+      );
+    } else {
+      await saveAttendance(
+        day,
+        rows.filter((s) => state[s.id]).map((s) => ({ studentId: s.id, status: state[s.id] }))
+      );
+    }
     setSaving(false);
     setSavedAt(new Date().toLocaleTimeString("en-IN"));
     router.refresh();
@@ -109,8 +151,24 @@ export function AttendanceClient({ date, initialClass, students, marks, recent }
       <div>
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Attendance</h1>
         <p className="text-muted-foreground mt-1 text-sm md:text-base">
-          Daily register. Pick a date and class, mark the students, then save.
+          Daily register for students and staff. Pick a date, mark the register, then save.
         </p>
+      </div>
+
+      <div className="flex gap-1 border-b">
+        {(["students", "staff"] as const).map((k) => (
+          <button
+            key={k}
+            onClick={() => setWho(k)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px capitalize transition-colors ${
+              who === k
+                ? "border-primary-600 text-primary-700"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {k} ({k === "staff" ? staff.length : students.length})
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -123,7 +181,7 @@ export function AttendanceClient({ date, initialClass, students, marks, recent }
           }}
           className="sm:w-[190px]"
         />
-        <div className="sm:w-[190px]">
+        <div className={`sm:w-[190px] ${onStaff ? "hidden" : ""}`}>
           <Select
             value={classFilter}
             onValueChange={(v) => {
@@ -148,7 +206,7 @@ export function AttendanceClient({ date, initialClass, students, marks, recent }
           <Button variant="outline" size="sm" onClick={() => markAll("present")}>
             All present
           </Button>
-          <Button size="sm" onClick={onSave} disabled={saving || !visible.length}>
+          <Button size="sm" onClick={onSave} disabled={saving || !rows.length}>
             <Save className="mr-2 h-4 w-4" />
             {saving ? "Saving..." : "Save register"}
           </Button>
@@ -167,31 +225,28 @@ export function AttendanceClient({ date, initialClass, students, marks, recent }
       )}
 
       <div className="border rounded-lg overflow-hidden bg-card divide-y">
-        {visible.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="px-4 py-8 text-center text-muted-foreground">
-            No enrolled students in this class.
+            {onStaff ? "No staff currently working." : "No enrolled students in this class."}
           </div>
         ) : (
-          visible.map((s) => (
+          rows.map((s) => (
             <div key={s.id} className="flex items-center justify-between gap-3 px-3 md:px-4 py-2.5">
               <div className="min-w-0">
-                <div className="font-medium truncate">{s.name}</div>
-                <div className="text-xs text-muted-foreground truncate">
-                  {s.class}
-                  {s.rollNumber ? ` • ${s.rollNumber}` : ""}
-                </div>
+                <div className="font-medium truncate">{s.primary}</div>
+                <div className="text-xs text-muted-foreground truncate">{s.secondary}</div>
               </div>
               <div className="flex gap-1 shrink-0">
                 {OPTIONS.map((o) => {
-                  const active = state[s.id] === o.value;
+                  const active = marksFor[s.id] === o.value;
                   return (
                     <button
                       key={o.value}
                       type="button"
-                      aria-label={`${o.value} — ${s.name}`}
+                      aria-label={`${o.value} — ${s.primary}`}
                       aria-pressed={active}
                       onClick={() =>
-                        setState((prev) => {
+                        setMarks((prev) => {
                           const next = { ...prev };
                           if (next[s.id] === o.value) delete next[s.id];
                           else next[s.id] = o.value;

@@ -5,7 +5,7 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const CLASSES = ["Toddler", "Play Group", "Nursery", "Jr KG", "Sr KG"] as const;
+export const CLASSES = ["Toddler", "Play Group", "Nursery", "Jr KG", "Sr KG", "Day Care"] as const;
 export type StudentClass = (typeof CLASSES)[number];
 
 export const MONTHS = [
@@ -63,6 +63,7 @@ export const CLASS_PROGRESSION: Record<string, string | null> = {
   "Nursery": "Jr KG",
   "Jr KG": "Sr KG",
   "Sr KG": null, // graduates
+  "Day Care": "Day Care",
 };
 
 export const FEE_TYPE_LABELS: Record<string, string> = {
@@ -222,3 +223,75 @@ export const WAIVER_SCOPES = [
   { value: "annual", label: "Annual fee only" },
   { value: "both", label: "Monthly + annual" },
 ] as const;
+
+/**
+ * Months of the session a service was actually running for, given the month it
+ * started. A student who joined the van in July does not owe April to June.
+ */
+export function serviceMonthsDue(startDate: string | null | undefined, now: Date = new Date()) {
+  const due = monthsDueSoFar(now);
+  if (!startDate) return due;
+  const d = new Date(startDate);
+  if (Number.isNaN(d.getTime())) return due;
+  const startMonth = MONTHS[academicMonthIndex(d.getMonth())];
+  const from = due.indexOf(startMonth);
+  return from <= 0 ? due : due.slice(from);
+}
+
+/**
+ * Outstanding balance on a monthly service (transport, CCTV, day care).
+ * Charges the monthly rate for each month the service has been running and
+ * subtracts what was received in that month.
+ */
+export function serviceDues(
+  service: {
+    monthlyFee: number;
+    startDate?: string | null;
+    payments: { month: string; amountReceived: number }[];
+  },
+  now: Date = new Date()
+) {
+  const months = serviceMonthsDue(service.startDate, now);
+  const received = new Map<string, number>();
+  for (const p of service.payments) {
+    received.set(p.month, (received.get(p.month) ?? 0) + p.amountReceived);
+  }
+  const unpaidMonths = months.filter((m) => (received.get(m) ?? 0) < service.monthlyFee);
+  const expected = months.length * service.monthlyFee;
+  const collected = months.reduce((a, m) => a + Math.min(received.get(m) ?? 0, service.monthlyFee), 0);
+  return {
+    monthsDue: months,
+    unpaidMonths,
+    expected,
+    collected,
+    pending: Math.max(0, expected - collected),
+    totalReceived: service.payments.reduce((a, p) => a + p.amountReceived, 0),
+  };
+}
+
+/** The amount actually spent on an expense in a given month. */
+export function expenseAmountFor(
+  expense: {
+    type: string;
+    amount: number;
+    actualAmount: number | null;
+    month: string | null;
+    monthly?: { month: string; amount: number }[];
+  },
+  month: string
+): number {
+  if (expense.type !== "fixed") {
+    // one-off spend: counted only in its own month (April if none recorded)
+    return (expense.month ?? "April") === month ? (expense.actualAmount ?? expense.amount) : 0;
+  }
+  const override = expense.monthly?.find((m) => m.month === month);
+  if (override) return override.amount;
+  return expense.actualAmount ?? expense.amount;
+}
+
+/** Attendance percentage, ignoring days nobody was marked. */
+export function attendanceRate(counts: { present: number; absent: number; late: number }) {
+  const marked = counts.present + counts.absent + counts.late;
+  if (!marked) return null;
+  return Math.round(((counts.present + counts.late) / marked) * 100);
+}

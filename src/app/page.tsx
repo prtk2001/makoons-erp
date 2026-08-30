@@ -2,7 +2,7 @@ import { DashboardCharts } from "@/components/dashboard-charts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/db";
 import { CLASSES, computeFeeStatus, currentAcademicMonth, formatCurrency, formatDate, getCurrentSession } from "@/lib/utils";
-import { AlertCircle, IndianRupee, TrendingDown, Users, UserMinus } from "lucide-react";
+import { AlertCircle, IndianRupee, TrendingDown, Users, UserMinus, Bus, Cctv, Baby, UserCog } from "lucide-react";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +11,15 @@ export default async function DashboardPage() {
   const session = getCurrentSession();
 
   // Fetch stats
-  const [totalStudents, leftStudents] = await Promise.all([
-    prisma.student.count({ where: { isActive: true, session } }),
-    prisma.student.count({ where: { isActive: false, session } }),
-  ]);
+  const [totalStudents, leftStudents, onTransport, onCctv, onDayCare, activeStaff] =
+    await Promise.all([
+      prisma.student.count({ where: { isActive: true, session } }),
+      prisma.student.count({ where: { isActive: false, session } }),
+      prisma.transportStudent.count({ where: { student: { isActive: true, session } } }),
+      prisma.cCTVStudent.count({ where: { student: { isActive: true, session } } }),
+      prisma.dayCareStudent.count({ where: { student: { isActive: true, session } } }),
+      prisma.staff.count({ where: { isActive: true } }),
+    ]);
 
   const payments = await prisma.payment.aggregate({
     _sum: { amount: true },
@@ -156,6 +161,46 @@ export default async function DashboardPage() {
               </div>
               <UserMinus className="h-8 w-8 text-slate-300" />
             </div>
+          </div>
+        </Link>
+      </div>
+
+      {/* Service enrolment at a glance */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Link href="/transport" className="rounded-lg border bg-white p-3 md:p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs md:text-sm text-gray-600">On Transport</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{onTransport}</p>
+            </div>
+            <Bus className="h-7 w-7 text-slate-300" />
+          </div>
+        </Link>
+        <Link href="/services" className="rounded-lg border bg-white p-3 md:p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs md:text-sm text-gray-600">On CCTV</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{onCctv}</p>
+            </div>
+            <Cctv className="h-7 w-7 text-slate-300" />
+          </div>
+        </Link>
+        <Link href="/services" className="rounded-lg border bg-white p-3 md:p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs md:text-sm text-gray-600">In Day Care</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{onDayCare}</p>
+            </div>
+            <Baby className="h-7 w-7 text-slate-300" />
+          </div>
+        </Link>
+        <Link href="/staff" className="rounded-lg border bg-white p-3 md:p-4 hover:shadow-sm transition-shadow">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs md:text-sm text-gray-600">Active Staff</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{activeStaff}</p>
+            </div>
+            <UserCog className="h-7 w-7 text-slate-300" />
           </div>
         </Link>
       </div>

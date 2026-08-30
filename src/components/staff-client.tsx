@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { addStaff, updateStaff, deleteStaff, recordAttendance, markStaffLeft, reactivateStaff } from "@/app/staff/actions";
-import { formatCurrency, MONTHS } from "@/lib/utils";
+import { addStaff, updateStaff, deleteStaff, recordAttendance, markStaffLeft, reactivateStaff, raiseSalary, undoSalaryChange } from "@/app/staff/actions";
+import { formatCurrency, MONTHS, currentAcademicMonth } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { PlusCircle, Trash2, ChevronDown, ChevronRight, UserPlus, UserMinus, UserCheck } from "lucide-react";
+import { PlusCircle, Trash2, ChevronDown, ChevronRight, UserPlus, UserMinus, UserCheck, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -20,6 +20,7 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
   const [selectedStaff, setSelectedStaff] = useState<any>(null);
   const [statusFilter, setStatusFilter] = useState<"active" | "left" | "All">("active");
   const [leaving, setLeaving] = useState<any>(null);
+  const [raising, setRaising] = useState<any>(null);
 
   const [staffForm, setStaffForm] = useState({
     name: "",
@@ -205,6 +206,12 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
                   <p className="font-medium">{formatCurrency(staff.salary)}</p>
                   <p className="text-xs text-muted-foreground">{formatCurrency(staff.perDayRate)}/day</p>
                 </div>
+                {staff.isActive && (
+                  <Button variant="ghost" size="icon" title="Raise salary"
+                    onClick={(e) => { e.stopPropagation(); setRaising(staff); }}>
+                    <TrendingUp className="w-4 h-4 text-emerald-600" />
+                  </Button>
+                )}
                 {staff.isActive ? (
                   <Button variant="ghost" size="icon" title="Mark as left"
                     onClick={(e) => { e.stopPropagation(); setLeaving(staff); }}>
@@ -224,6 +231,29 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
 
             {expandedId === staff.id && (
               <div className="border-t bg-slate-50 p-4">
+                {staff.salaryChanges?.length > 0 && (
+                  <div className="mb-4 rounded-md border bg-white p-3">
+                    <h4 className="font-semibold text-sm mb-2">Salary history</h4>
+                    <ul className="space-y-1 text-sm">
+                      {staff.salaryChanges.map((c: any) => (
+                        <li key={c.id} className="flex items-center justify-between">
+                          <span>
+                            From <span className="font-medium">{c.fromMonth}</span>:{" "}
+                            {formatCurrency(c.oldSalary)} → {formatCurrency(c.newSalary)}
+                            {c.percentage != null && (
+                              <span className="ml-1 text-emerald-700">(+{c.percentage}%)</span>
+                            )}
+                            {c.note && <span className="ml-2 text-muted-foreground">{c.note}</span>}
+                          </span>
+                          <Button variant="ghost" size="sm"
+                            onClick={async () => { await undoSalaryChange(c.id); router.refresh(); }}>
+                            Undo
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
                   <h4 className="font-semibold">Attendance & Salary Details</h4>
                   <Dialog open={isAttOpen} onOpenChange={(open) => {
@@ -337,6 +367,55 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
           </div>
         )}
       </div>
+
+      {/* Raise salary */}
+      <Dialog open={!!raising} onOpenChange={(o) => !o && setRaising(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Raise {raising?.name}&apos;s salary</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget as HTMLFormElement);
+              const pct = parseFloat(fd.get("percentage") as string);
+              if (!Number.isFinite(pct)) return;
+              await raiseSalary(raising.id, pct, fd.get("fromMonth") as string, fd.get("note") as string);
+              setRaising(null);
+              router.refresh();
+            }}
+            className="space-y-4"
+          >
+            <p className="text-sm text-muted-foreground">
+              Current salary {raising && formatCurrency(raising.salary)}. Past months keep the
+              figure they were paid on; the change is recorded and can be undone.
+            </p>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Increase (%)</Label>
+                <Input name="percentage" type="number" step="0.5" defaultValue="10" required />
+              </div>
+              <div className="space-y-2">
+                <Label>From month</Label>
+                <Select name="fromMonth" defaultValue={currentAcademicMonth()}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {MONTHS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Note (optional)</Label>
+              <Input name="note" placeholder="Annual increment, promotion..." />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setRaising(null)}>Cancel</Button>
+              <Button type="submit">Apply raise</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Mark staff as left */}
       <Dialog open={!!leaving} onOpenChange={(open) => !open && setLeaving(null)}>

@@ -19,6 +19,7 @@ model Student {
   class            String // Toddler, Play Group, Nursery, Jr KG, Sr KG
   session          String // e.g. 2026-27
   rollNumber       String?
+  joinDate         String? // date the child actually started at the school
   isActive         Boolean @default(true)
   leftDate         String? // set when the student leaves the school
   leftReason       String?
@@ -134,13 +135,30 @@ model Expense {
   type         String // fixed, one_time
   category     String
   description  String?
-  amount       Float
+  amount       Float // the budgeted / default monthly figure
   actualAmount Float?
   month        String?
   session      String
 
+  // Per-month actuals. A month with no row falls back to actualAmount ?? amount.
+  monthly ExpenseMonth[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model ExpenseMonth {
+  id        Int     @id @default(autoincrement())
+  expenseId Int
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  month     String
+  amount    Float
+  session   String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([expenseId, month])
 }
 
 model Staff {
@@ -155,10 +173,43 @@ model Staff {
   leftDate   String? // set when the teacher/staff member leaves
   leftReason String?
 
-  attendance StaffAttendance[]
+  attendance      StaffAttendance[]
+  dailyAttendance StaffDailyAttendance[]
+  salaryChanges   SalaryChange[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model StaffDailyAttendance {
+  id      Int     @id @default(autoincrement())
+  staffId Int
+  staff   Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  date    String // YYYY-MM-DD
+  status  String // present, absent, late, leave
+  note    String?
+  session String
+
+  createdAt DateTime @default(now())
+
+  @@unique([staffId, date])
+  @@index([date])
+}
+
+/// A salary revision. Staff.salary holds the current figure; these rows record
+/// what it was and from which month each change applies.
+model SalaryChange {
+  id         Int     @id @default(autoincrement())
+  staffId    Int
+  staff      Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  fromMonth  String // session month the new salary takes effect
+  oldSalary  Float
+  newSalary  Float
+  percentage Float? // set when the change was entered as a percentage
+  note       String?
+  session    String
+
+  createdAt DateTime @default(now())
 }
 
 model StaffAttendance {
