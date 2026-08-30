@@ -10,7 +10,12 @@
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "db:generate": "prisma generate",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "etl:extract": "python3 scripts/etl/extract.py",
+    "etl:verify": "python3 scripts/etl/verify.py",
+    "etl:load": "node scripts/etl/load.js",
+    "etl:load:commit": "node scripts/etl/load.js --commit",
+    "etl:verify-db": "node scripts/etl/verify_db.js"
   },
   "dependencies": {
     "@prisma/client": "^5.15.0",

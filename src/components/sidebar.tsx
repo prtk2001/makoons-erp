@@ -17,12 +17,16 @@ import {
   GraduationCap,
   Menu,
   X,
+  BarChart3,
+  ClipboardCheck,
 } from "lucide-react";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Students", href: "/students", icon: Users },
   { name: "Fee Collection", href: "/fees", icon: IndianRupee },
+  { name: "Reports", href: "/reports", icon: BarChart3 },
+  { name: "Attendance", href: "/attendance", icon: ClipboardCheck },
   { name: "Transport", href: "/transport", icon: Bus },
   { name: "Services", href: "/services", icon: Cctv },
   { name: "Expenses", href: "/expenses", icon: Receipt },

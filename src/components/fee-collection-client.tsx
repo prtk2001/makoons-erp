@@ -6,25 +6,49 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { formatCurrency, formatDate, MONTHS, FEE_TYPES } from "@/lib/utils"
+import { formatCurrency, formatDate, MONTHS, FEE_TYPES, CLASSES } from "@/lib/utils"
 import { recordPayment } from "@/app/fees/actions"
 
 type StudentWithPayments = any // Type appropriately based on Prisma structure
 
-export function FeeCollectionClient({ students }: { students: StudentWithPayments[] }) {
+export function FeeCollectionClient({
+  students,
+  initialStudentId = null,
+}: {
+  students: StudentWithPayments[]
+  initialStudentId?: number | null
+}) {
+  // Arriving from a student page (/fees?student=<id>) opens that student straight away.
+  const initialStudent = students.find((s) => s.id === initialStudentId) ?? null
+
   const [search, setSearch] = useState("")
-  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
+  const [classFilter, setClassFilter] = useState(initialStudent ? initialStudent.class : "All")
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(
+    initialStudent ? initialStudent.id : null
+  )
   const [feeType, setFeeType] = useState<string>("monthly")
-  const [amount, setAmount] = useState<string>("")
+  const [amount, setAmount] = useState<string>(
+    initialStudent ? String(initialStudent.monthlyFee) : ""
+  )
   const [month, setMonth] = useState<string>(MONTHS[0])
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0])
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const filteredStudents = useMemo(() => {
-    if (!search.trim()) return students.slice(0, 5) // Show top 5 by default
+    const inClass = classFilter === "All"
+      ? students
+      : students.filter(s => s.class === classFilter)
+    if (!search.trim()) {
+      // With a class picked, show the whole class; otherwise just a short preview.
+      return classFilter === "All" ? inClass.slice(0, 5) : inClass
+    }
     const lowerSearch = search.toLowerCase()
-    return students.filter(s => s.name.toLowerCase().includes(lowerSearch) || s.parentName.toLowerCase().includes(lowerSearch)).slice(0, 10)
-  }, [search, students])
+    return inClass.filter(s =>
+      s.name.toLowerCase().includes(lowerSearch) ||
+      s.parentName.toLowerCase().includes(lowerSearch) ||
+      (s.contact ?? "").includes(lowerSearch)
+    ).slice(0, 50)
+  }, [search, students, classFilter])
 
   const student = students.find(s => s.id === selectedStudentId)
 
@@ -67,10 +91,10 @@ export function FeeCollectionClient({ students }: { students: StudentWithPayment
       <Card>
         <CardHeader>
           <CardTitle>Select Student</CardTitle>
-          <CardDescription>Search by student or parent name</CardDescription>
+          <CardDescription>Filter by class, or search by student, parent or contact</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1">
               <Input
                 placeholder="Search..."
@@ -78,9 +102,24 @@ export function FeeCollectionClient({ students }: { students: StudentWithPayment
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <div className="sm:w-[180px]">
+              <Select value={classFilter} onValueChange={(v) => { setClassFilter(v); setSelectedStudentId(null) }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Class" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All Classes</SelectItem>
+                  {CLASSES.map(cls => (
+                    <SelectItem key={cls} value={cls}>{cls}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           
-          {search && (
+          {/* Show the list when searching, or when a class is picked — otherwise
+              the class filter would select students you cannot see. */}
+          {(search || classFilter !== "All") && (
             <div className="mt-4 border rounded-md divide-y overflow-hidden max-h-64 overflow-y-auto">
               {filteredStudents.map(s => (
                 <div 

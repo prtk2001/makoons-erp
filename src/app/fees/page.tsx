@@ -4,8 +4,14 @@ import { FeeCollectionClient } from "@/components/fee-collection-client"
 
 export const dynamic = "force-dynamic"
 
-export default async function FeesPage() {
+export default async function FeesPage({
+  searchParams,
+}: {
+  searchParams: { student?: string }
+}) {
   const session = getCurrentSession()
+  const requestedId = Number(searchParams.student)
+  const initialStudentId = Number.isInteger(requestedId) ? requestedId : null
   
   // Fetch all active students in the current session
   const students = await prisma.student.findMany({
@@ -18,7 +24,7 @@ export default async function FeesPage() {
         orderBy: { createdAt: 'asc' }
       }
     },
-    orderBy: { name: 'asc' }
+    orderBy: [{ class: 'asc' }, { name: 'asc' }]
   })
 
   return (
@@ -30,7 +36,7 @@ export default async function FeesPage() {
         </p>
       </div>
       
-      <FeeCollectionClient students={students} />
+      <FeeCollectionClient students={students} initialStudentId={initialStudentId} />
     </div>
   )
 }

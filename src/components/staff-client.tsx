@@ -1,27 +1,46 @@
 "use client";
 
-import { useState } from "react";
-import { addStaff, updateStaff, deleteStaff, recordAttendance } from "@/app/staff/actions";
+import { useMemo, useState } from "react";
+import { addStaff, updateStaff, deleteStaff, recordAttendance, markStaffLeft, reactivateStaff } from "@/app/staff/actions";
 import { formatCurrency, MONTHS } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { PlusCircle, Trash2, ChevronDown, ChevronRight, UserPlus } from "lucide-react";
+import { PlusCircle, Trash2, ChevronDown, ChevronRight, UserPlus, UserMinus, UserCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
+  const router = useRouter();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isStaffOpen, setIsStaffOpen] = useState(false);
   const [isAttOpen, setIsAttOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState<"active" | "left" | "All">("active");
+  const [leaving, setLeaving] = useState<any>(null);
 
   const [staffForm, setStaffForm] = useState({
     name: "",
     role: "",
     salary: "",
     perDayRate: "",
+    contact: "",
+    joinDate: "",
   });
+
+  const visibleStaff = useMemo(
+    () =>
+      initialStaff.filter((s: any) =>
+        statusFilter === "All" ? true : statusFilter === "active" ? s.isActive : !s.isActive
+      ),
+    [initialStaff, statusFilter]
+  );
+  const leftCount = initialStaff.filter((s: any) => !s.isActive).length;
+  const activeSalaryBill = initialStaff
+    .filter((s: any) => s.isActive)
+    .reduce((a: number, s: any) => a + s.salary, 0);
 
   const [attForm, setAttForm] = useState<{
     month: string;
@@ -66,9 +85,12 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
       role: staffForm.role,
       salary: parseFloat(staffForm.salary) || 0,
       perDayRate: parseFloat(staffForm.perDayRate) || 0,
+      contact: staffForm.contact,
+      joinDate: staffForm.joinDate,
     });
     setIsStaffOpen(false);
-    setStaffForm({ name: "", role: "", salary: "", perDayRate: "" });
+    setStaffForm({ name: "", role: "", salary: "", perDayRate: "", contact: "", joinDate: "" });
+    router.refresh();
   }
 
   async function handleAttSubmit(e: React.FormEvent) {
@@ -93,7 +115,24 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-[190px]">
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">Currently working</SelectItem>
+                <SelectItem value="left">Left ({leftCount})</SelectItem>
+                <SelectItem value="All">All staff</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="text-sm text-muted-foreground hidden sm:block">
+            Monthly salary bill: <span className="font-medium">{formatCurrency(activeSalaryBill)}</span>
+          </p>
+        </div>
         <Dialog open={isStaffOpen} onOpenChange={setIsStaffOpen}>
           <DialogTrigger asChild>
             <Button className="w-full sm:w-auto">
@@ -121,6 +160,16 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
                 <Label>Per Day Rate (Auto-calculated)</Label>
                 <Input type="number" step="0.01" value={staffForm.perDayRate} onChange={(e) => setStaffForm({ ...staffForm, perDayRate: e.target.value })} />
               </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Contact</Label>
+                  <Input value={staffForm.contact} onChange={(e) => setStaffForm({ ...staffForm, contact: e.target.value })} placeholder="9876543210" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Joining Date</Label>
+                  <Input type="date" value={staffForm.joinDate} onChange={(e) => setStaffForm({ ...staffForm, joinDate: e.target.value })} />
+                </div>
+              </div>
               <Button type="submit" className="w-full">Save Staff</Button>
             </form>
           </DialogContent>
@@ -128,7 +177,7 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
       </div>
 
       <div className="grid gap-4">
-        {initialStaff.map((staff) => (
+        {visibleStaff.map((staff: any) => (
           <Card key={staff.id} className="overflow-hidden">
             <div 
               className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 transition-colors"
@@ -137,8 +186,18 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
               <div className="flex items-center gap-4">
                 {expandedId === staff.id ? <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" /> : <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />}
                 <div>
-                  <h3 className="font-semibold text-lg">{staff.name}</h3>
-                  <p className="text-sm text-muted-foreground">{staff.role}</p>
+                  <h3 className="font-semibold text-lg">
+                    {staff.name}
+                    {!staff.isActive && (
+                      <span className="ml-2 align-middle rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">
+                        Left{staff.leftDate ? ` ${staff.leftDate}` : ""}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    {staff.role}
+                    {staff.contact ? ` • ${staff.contact}` : ""}
+                  </p>
                 </div>
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto">
@@ -146,6 +205,17 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
                   <p className="font-medium">{formatCurrency(staff.salary)}</p>
                   <p className="text-xs text-muted-foreground">{formatCurrency(staff.perDayRate)}/day</p>
                 </div>
+                {staff.isActive ? (
+                  <Button variant="ghost" size="icon" title="Mark as left"
+                    onClick={(e) => { e.stopPropagation(); setLeaving(staff); }}>
+                    <UserMinus className="w-4 h-4 text-slate-500" />
+                  </Button>
+                ) : (
+                  <Button variant="ghost" size="icon" title="Mark as rejoined"
+                    onClick={async (e) => { e.stopPropagation(); await reactivateStaff(staff.id); router.refresh(); }}>
+                    <UserCheck className="w-4 h-4 text-emerald-600" />
+                  </Button>
+                )}
                 <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(staff.id); }}>
                   <Trash2 className="w-4 h-4 text-red-500" />
                 </Button>
@@ -259,12 +329,54 @@ export default function StaffClient({ initialStaff }: { initialStaff: any[] }) {
             )}
           </Card>
         ))}
-        {initialStaff.length === 0 && (
+        {visibleStaff.length === 0 && (
           <div className="text-center py-12 text-muted-foreground border rounded-lg bg-slate-50">
-            No staff members found. Add one to get started.
+            {statusFilter === "left"
+              ? "No staff have been marked as left."
+              : "No staff members found. Add one to get started."}
           </div>
         )}
       </div>
+
+      {/* Mark staff as left */}
+      <Dialog open={!!leaving} onOpenChange={(open) => !open && setLeaving(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Mark {leaving?.name} as left</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget as HTMLFormElement);
+              await markStaffLeft(
+                leaving.id,
+                fd.get("leftDate") as string,
+                fd.get("leftReason") as string
+              );
+              setLeaving(null);
+              router.refresh();
+            }}
+            className="space-y-4"
+          >
+            <p className="text-sm text-muted-foreground">
+              They stop counting towards the monthly salary bill. Attendance and salary
+              history is kept, and you can mark them as rejoined later.
+            </p>
+            <div className="space-y-2">
+              <Label>Date of leaving</Label>
+              <Input type="date" name="leftDate" defaultValue={new Date().toISOString().split("T")[0]} />
+            </div>
+            <div className="space-y-2">
+              <Label>Reason (optional)</Label>
+              <Input name="leftReason" placeholder="Resigned, contract ended, ..." />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setLeaving(null)}>Cancel</Button>
+              <Button type="submit">Mark as left</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

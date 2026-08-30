@@ -9,57 +9,62 @@ datasource db {
 }
 
 model Student {
-  id               Int       @id @default(autoincrement())
+  id               Int     @id @default(autoincrement())
   name             String
   parentName       String
   dob              String?
   registrationDate String?
   contact          String?
   address          String?
-  class            String    // Toddler, Play Group, Nursery, Jr KG, Sr KG
-  session          String    // e.g. 2026-27
-  isActive         Boolean   @default(true)
+  class            String // Toddler, Play Group, Nursery, Jr KG, Sr KG
+  session          String // e.g. 2026-27
+  rollNumber       String?
+  isActive         Boolean @default(true)
+  leftDate         String? // set when the student leaves the school
+  leftReason       String?
+  reviewNote       String? // flagged during import when sources disagreed
 
-  registrationFee  Float     @default(0)
-  annualFee        Float     @default(0)
-  annualFeePaid    Float     @default(0)
-  monthlyFee       Float     @default(0)
+  registrationFee Float @default(0)
+  annualFee       Float @default(0)
+  annualFeePaid   Float @default(0)
+  monthlyFee      Float @default(0)
 
-  feeWaiver        Boolean   @default(false)
-  feeWaiverNote    String?
+  feeWaiver     Boolean @default(false)
+  feeWaiverNote String?
 
-  payments         Payment[]
-  transportInfo    TransportStudent?
-  cctvInfo         CCTVStudent?
-  dayCareInfo      DayCareStudent?
+  payments      Payment[]
+  attendance    StudentAttendance[]
+  transportInfo TransportStudent?
+  cctvInfo      CCTVStudent?
+  dayCareInfo   DayCareStudent?
 
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Payment {
-  id         Int      @id @default(autoincrement())
-  studentId  Int
-  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  receiptNo  String?
-  date       String
-  feeType    String   // registration, annual, monthly, summer_uniform, winter_uniform
-  month      String?  // April, May, ... March (for monthly fees)
-  amount     Float
-  session    String
+  id        Int     @id @default(autoincrement())
+  studentId Int
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  receiptNo String?
+  date      String
+  feeType   String // registration, annual, monthly, summer_uniform, winter_uniform
+  month     String? // April, May, ... March (for monthly fees)
+  amount    Float
+  session   String
 
-  createdAt  DateTime @default(now())
+  createdAt DateTime @default(now())
 }
 
 model TransportStudent {
-  id         Int      @id @default(autoincrement())
-  studentId  Int      @unique
-  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id         Int     @id @default(autoincrement())
+  studentId  Int     @unique
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   route      String?
   monthlyFee Float
   startDate  String?
 
-  payments   TransportPayment[]
+  payments TransportPayment[]
 }
 
 model TransportPayment {
@@ -73,17 +78,17 @@ model TransportPayment {
   receiptNo          String?
   date               String?
 
-  createdAt          DateTime @default(now())
+  createdAt DateTime @default(now())
 }
 
 model CCTVStudent {
-  id          Int      @id @default(autoincrement())
-  studentId   Int      @unique
-  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id          Int     @id @default(autoincrement())
+  studentId   Int     @unique
+  student     Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   installDate String?
   monthlyRate Float
 
-  payments    CCTVPayment[]
+  payments CCTVPayment[]
 }
 
 model CCTVPayment {
@@ -95,16 +100,16 @@ model CCTVPayment {
   balance        Float
   session        String
 
-  createdAt      DateTime @default(now())
+  createdAt DateTime @default(now())
 }
 
 model DayCareStudent {
-  id          Int      @id @default(autoincrement())
-  studentId   Int      @unique
-  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id          Int     @id @default(autoincrement())
+  studentId   Int     @unique
+  student     Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   monthlyRate Float
 
-  payments    DayCarePayment[]
+  payments DayCarePayment[]
 }
 
 model DayCarePayment {
@@ -116,12 +121,12 @@ model DayCarePayment {
   balance          Float
   session          String
 
-  createdAt        DateTime @default(now())
+  createdAt DateTime @default(now())
 }
 
 model Expense {
-  id           Int      @id @default(autoincrement())
-  type         String   // fixed, one_time
+  id           Int     @id @default(autoincrement())
+  type         String // fixed, one_time
   category     String
   description  String?
   amount       Float
@@ -129,35 +134,40 @@ model Expense {
   month        String?
   session      String
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Staff {
-  id         Int      @id @default(autoincrement())
+  id         Int     @id @default(autoincrement())
   name       String
   role       String
   salary     Float
   perDayRate Float
+  contact    String?
+  joinDate   String?
+  isActive   Boolean @default(true)
+  leftDate   String? // set when the teacher/staff member leaves
+  leftReason String?
 
   attendance StaffAttendance[]
 
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model StaffAttendance {
-  id          Int      @id @default(autoincrement())
+  id          Int    @id @default(autoincrement())
   staffId     Int
-  staff       Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  staff       Staff  @relation(fields: [staffId], references: [id], onDelete: Cascade)
   month       String
   daysPresent Int
   totalDays   Int
   salaryPaid  Float
-  advancePaid Float   @default(0)
+  advancePaid Float  @default(0)
   session     String
 
-  createdAt   DateTime @default(now())
+  createdAt DateTime @default(now())
 }
 
 model Settings {
@@ -166,4 +176,19 @@ model Settings {
   schoolName     String @default("Makoons")
   sessionStart   String @default("April")
   sessionEnd     String @default("March")
+}
+
+model StudentAttendance {
+  id        Int     @id @default(autoincrement())
+  studentId Int
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date      String // YYYY-MM-DD
+  status    String // present, absent, late, holiday
+  note      String?
+  session   String
+
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, date])
+  @@index([date])
 }

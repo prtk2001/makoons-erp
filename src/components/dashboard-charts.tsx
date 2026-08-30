@@ -22,7 +22,7 @@ export function DashboardCharts({ data }: { data: ChartData[] }) {
               <XAxis dataKey="name" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
               <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
               <Tooltip cursor={{ fill: "rgba(0,0,0,0.05)" }} contentStyle={{ borderRadius: '8px' }} />
-              <Bar dataKey="count" fill="#059669" radius={[4, 4, 0, 0]} name="Students" />
+              <Bar isAnimationActive={false} dataKey="count" fill="#059669" radius={[4, 4, 0, 0]} name="Students" />
             </BarChart>
           </ResponsiveContainer>
         </div>

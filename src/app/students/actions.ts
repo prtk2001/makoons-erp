@@ -125,3 +125,42 @@ export async function deleteStudent(id: number) {
   revalidatePath("/students");
   revalidatePath("/");
 }
+
+/** Mark a student as having left the school. Keeps their fee history intact. */
+export async function markStudentLeft(id: number, leftDate: string, leftReason: string) {
+  await prisma.student.update({
+    where: { id },
+    data: {
+      isActive: false,
+      leftDate: leftDate || new Date().toISOString().split("T")[0],
+      leftReason: leftReason || null,
+    },
+  });
+
+  revalidatePath("/students");
+  revalidatePath(`/students/${id}`);
+  revalidatePath("/fees");
+  revalidatePath("/reports");
+  revalidatePath("/");
+}
+
+/** Undo a "left school" mark. */
+export async function reactivateStudent(id: number) {
+  await prisma.student.update({
+    where: { id },
+    data: { isActive: true, leftDate: null, leftReason: null },
+  });
+
+  revalidatePath("/students");
+  revalidatePath(`/students/${id}`);
+  revalidatePath("/fees");
+  revalidatePath("/reports");
+  revalidatePath("/");
+}
+
+/** Clear the import review flag once the record has been checked by hand. */
+export async function clearReviewNote(id: number) {
+  await prisma.student.update({ where: { id }, data: { reviewNote: null } });
+  revalidatePath("/students");
+  revalidatePath(`/students/${id}`);
+}

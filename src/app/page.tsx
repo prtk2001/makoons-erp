@@ -1,8 +1,8 @@
 import { DashboardCharts } from "@/components/dashboard-charts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/db";
-import { CLASSES, MONTHS, formatCurrency, formatDate, getCurrentSession } from "@/lib/utils";
-import { AlertCircle, IndianRupee, TrendingDown, Users } from "lucide-react";
+import { CLASSES, computeFeeStatus, currentAcademicMonth, formatCurrency, formatDate, getCurrentSession } from "@/lib/utils";
+import { AlertCircle, IndianRupee, TrendingDown, Users, UserMinus } from "lucide-react";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -11,47 +11,42 @@ export default async function DashboardPage() {
   const session = getCurrentSession();
 
   // Fetch stats
-  const totalStudents = await prisma.student.count({ where: { isActive: true, session } });
-  
+  const [totalStudents, leftStudents] = await Promise.all([
+    prisma.student.count({ where: { isActive: true, session } }),
+    prisma.student.count({ where: { isActive: false, session } }),
+  ]);
+
   const payments = await prisma.payment.aggregate({
     _sum: { amount: true },
     where: { session }
   });
   const feesCollected = payments._sum.amount || 0;
 
-  const expenses = await prisma.expense.aggregate({
-    _sum: { amount: true },
-    where: { session }
-  });
-  const monthlyExpenses = expenses._sum.amount || 0;
+  // Fixed expenses recur each month; one-time expenses are counted once.
+  const allExpenses = await prisma.expense.findMany({ where: { session } });
+  const monthlyExpenses = allExpenses
+    .filter((e) => e.type === "fixed")
+    .reduce((a, e) => a + (e.actualAmount ?? e.amount), 0);
 
   const students = await prisma.student.findMany({
     where: { isActive: true, session },
-    select: { annualFee: true, annualFeePaid: true, monthlyFee: true, feeWaiver: true, payments: { where: { feeType: 'monthly' }, select: { month: true } } }
-  });
-  const feesPending = students.reduce((acc, curr) => acc + Math.max(0, curr.annualFee - curr.annualFeePaid), 0);
-
-  // Count students with pending monthly fees
-  const now = new Date();
-  const currentMonthIdx = now.getMonth();
-  const academicMonthMap: Record<number, number> = {
-    3: 0, 4: 1, 5: 2, 6: 3, 7: 4, 8: 5,
-    9: 6, 10: 7, 11: 8, 0: 9, 1: 10, 2: 11
-  };
-  const expectedMonthsPaid = (academicMonthMap[currentMonthIdx] ?? 0) + 1;
-  const expectedMonths = MONTHS.slice(0, expectedMonthsPaid) as unknown as string[];
-
-  let pendingFeeCount = 0;
-  let waiverCount = 0;
-  students.forEach(s => {
-    if (s.feeWaiver) {
-      waiverCount++;
-    } else {
-      const paidMonths = new Set(s.payments.map(p => p.month));
-      const unpaid = expectedMonths.filter(m => !paidMonths.has(m));
-      if (unpaid.length > 0) pendingFeeCount++;
+    select: {
+      annualFee: true, annualFeePaid: true, monthlyFee: true, feeWaiver: true,
+      payments: { select: { feeType: true, month: true, amount: true } }
     }
   });
+
+  // One source of truth for "pending" — the same helper the Students and
+  // Reports pages use, so the numbers agree across the app.
+  let feesPending = 0;
+  let pendingFeeCount = 0;
+  let waiverCount = 0;
+  for (const s of students) {
+    const fee = computeFeeStatus(s);
+    feesPending += fee.pendingAmount;
+    if (fee.status === "waiver") waiverCount++;
+    else if (fee.status === "pending") pendingFeeCount++;
+  }
 
   // Fetch chart data
   const studentsByClassRaw = await prisma.student.groupBy({
@@ -71,7 +66,8 @@ export default async function DashboardPage() {
   // Fetch recent payments
   const recentPayments = await prisma.payment.findMany({
     where: { session },
-    orderBy: { createdAt: 'desc' },
+    // Order by receipt date — the whole spreadsheet import shares one createdAt.
+    orderBy: [{ date: 'desc' }, { id: 'desc' }],
     take: 10,
     include: { student: { select: { name: true } } }
   });
@@ -80,7 +76,7 @@ export default async function DashboardPage() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Welcome to Makoons 🏫</h1>
-        <p className="text-muted-foreground">Session: {session}</p>
+        <p className="text-muted-foreground">Session: {session} • {currentAcademicMonth()}</p>
       </div>
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
@@ -91,6 +87,9 @@ export default async function DashboardPage() {
           </CardHeader>
           <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
             <div className="text-xl md:text-2xl font-bold">{totalStudents}</div>
+            {leftStudents > 0 && (
+              <p className="text-xs text-muted-foreground mt-1">{leftStudents} left this session</p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -118,13 +117,14 @@ export default async function DashboardPage() {
           </CardHeader>
           <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
             <div className="text-xl md:text-2xl font-bold">{formatCurrency(monthlyExpenses)}</div>
+            <p className="text-xs text-muted-foreground mt-1">recurring, per month</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Quick Status - Pending & Waiver counts */}
-      <div className="grid gap-3 grid-cols-2">
-        <Link href="/students?filter=pending" className="block">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-3">
+        <Link href="/reports" className="block">
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 md:p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center justify-between">
               <div>
@@ -135,7 +135,7 @@ export default async function DashboardPage() {
             </div>
           </div>
         </Link>
-        <Link href="/students?filter=waiver" className="block">
+        <Link href="/students" className="block">
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 md:p-4 hover:shadow-sm transition-shadow">
             <div className="flex items-center justify-between">
               <div>
@@ -143,6 +143,17 @@ export default async function DashboardPage() {
                 <p className="text-2xl md:text-3xl font-bold text-blue-600 mt-1">{waiverCount}</p>
               </div>
               <IndianRupee className="h-8 w-8 text-blue-300" />
+            </div>
+          </div>
+        </Link>
+        <Link href="/students" className="block col-span-2 lg:col-span-1">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 md:p-4 hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs md:text-sm text-slate-700 font-medium">Students Who Left</p>
+                <p className="text-2xl md:text-3xl font-bold text-slate-600 mt-1">{leftStudents}</p>
+              </div>
+              <UserMinus className="h-8 w-8 text-slate-300" />
             </div>
           </div>
         </Link>

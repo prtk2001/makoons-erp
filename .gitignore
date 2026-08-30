@@ -38,3 +38,16 @@ next-env.d.ts
 # prisma
 prisma/dev.db
 prisma/dev.db-journal
+
+# database dumps (contain student contact details)
+/backups
+scripts/etl/dataset.json
+
+# python
+__pycache__/
+*.pyc
+
+# source spreadsheets — contain student names, DOBs, addresses and parent contacts.
+# The data lives in Postgres; keep these local only.
+/data
+/Fee details

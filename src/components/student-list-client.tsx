@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Filter } from "lucide-react";
+import { Plus, Search, UserMinus, UserCheck, AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { CLASSES, formatCurrency } from "@/lib/utils";
-import { addStudent } from "@/app/students/actions";
+import { addStudent, markStudentLeft, reactivateStudent } from "@/app/students/actions";
 
 interface StudentListItem {
   id: number;
@@ -20,7 +20,11 @@ interface StudentListItem {
   parentName: string;
   class: string;
   contact: string | null;
+  rollNumber: string | null;
   isActive: boolean;
+  leftDate: string | null;
+  leftReason: string | null;
+  reviewNote: string | null;
   feeWaiver: boolean;
   feeStatus: 'paid' | 'pending' | 'waiver';
   unpaidMonths: number;
@@ -37,24 +41,58 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("All");
   const [feeFilter, setFeeFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<"active" | "left" | "All">("active");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [leaving, setLeaving] = useState<StudentListItem | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const router = useRouter();
 
   const filteredStudents = students.filter((student) => {
-    const matchesSearch = student.name.toLowerCase().includes(search.toLowerCase()) || 
-                          student.parentName.toLowerCase().includes(search.toLowerCase());
+    const q = search.toLowerCase();
+    const matchesSearch =
+      student.name.toLowerCase().includes(q) ||
+      student.parentName.toLowerCase().includes(q) ||
+      (student.contact ?? "").includes(q) ||
+      (student.rollNumber ?? "").toLowerCase().includes(q);
     const matchesClass = classFilter === "All" || student.class === classFilter;
     const matchesFee = feeFilter === "All" || student.feeStatus === feeFilter;
-    return matchesSearch && matchesClass && matchesFee;
+    const matchesStatus =
+      statusFilter === "All" ||
+      (statusFilter === "active" ? student.isActive : !student.isActive);
+    return matchesSearch && matchesClass && matchesFee && matchesStatus;
   });
 
-  const pendingCount = students.filter(s => s.feeStatus === 'pending').length;
-  const waiverCount = students.filter(s => s.feeStatus === 'waiver').length;
-  const paidCount = students.filter(s => s.feeStatus === 'paid').length;
+  // Counts are scoped to the current enrolment filter so the tiles agree with the list.
+  const inScope = students.filter((s) =>
+    statusFilter === "All" ? true : statusFilter === "active" ? s.isActive : !s.isActive
+  );
+  const pendingCount = inScope.filter(s => s.feeStatus === 'pending').length;
+  const waiverCount = inScope.filter(s => s.feeStatus === 'waiver').length;
+  const paidCount = inScope.filter(s => s.feeStatus === 'paid').length;
+  const leftCount = students.filter(s => !s.isActive).length;
+  const reviewCount = students.filter(s => s.reviewNote).length;
 
   async function onSubmit(formData: FormData) {
     await addStudent(formData);
     setIsDialogOpen(false);
+  }
+
+  async function onConfirmLeft(formData: FormData) {
+    if (!leaving) return;
+    await markStudentLeft(
+      leaving.id,
+      formData.get("leftDate") as string,
+      formData.get("leftReason") as string
+    );
+    setLeaving(null);
+    router.refresh();
+  }
+
+  async function onReactivate(id: number) {
+    setBusyId(id);
+    await reactivateStudent(id);
+    setBusyId(null);
+    router.refresh();
   }
 
   return (
@@ -142,6 +180,16 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
         </Dialog>
       </div>
 
+      {reviewCount > 0 && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {reviewCount} student{reviewCount > 1 ? "s" : ""} imported with conflicting
+            information across the fee sheets. Open the student to see the note and correct it.
+          </span>
+        </div>
+      )}
+
       {/* Fee Status Summary Cards */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         <button
@@ -193,6 +241,18 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
             </Select>
           </div>
           <div className="flex-1 sm:w-[160px]">
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Enrolment" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">Currently enrolled</SelectItem>
+                <SelectItem value="left">Left school ({leftCount})</SelectItem>
+                <SelectItem value="All">All students</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex-1 sm:w-[160px]">
             <Select value={feeFilter} onValueChange={setFeeFilter}>
               <SelectTrigger>
                 <SelectValue placeholder="Fee Status" />
@@ -228,7 +288,7 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <Badge variant={student.isActive ? "success" : "secondary"} className="text-xs">
-                      {student.isActive ? "Active" : "Inactive"}
+                      {student.isActive ? "Active" : "Left"}
                     </Badge>
                     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${feeStatusConfig[student.feeStatus].color}`}>
                       {feeStatusConfig[student.feeStatus].label}
@@ -240,6 +300,12 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                     <span className="text-amber-700">{student.unpaidMonths} month{student.unpaidMonths > 1 ? 's' : ''} pending</span>
                     <span className="font-medium text-amber-700">{formatCurrency(student.pendingAmount)}</span>
                   </div>
+                )}
+                {!student.isActive && student.leftDate && (
+                  <p className="text-xs text-gray-500">Left on {student.leftDate}{student.leftReason ? ` — ${student.leftReason}` : ""}</p>
+                )}
+                {student.reviewNote && (
+                  <p className="text-xs text-amber-700">⚠ Needs review</p>
                 )}
                 {student.contact && (
                   <p className="text-xs text-gray-400">📞 {student.contact}</p>
@@ -260,6 +326,7 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
               <th className="px-4 py-3 font-medium">Parent Name</th>
               <th className="px-4 py-3 font-medium">Class</th>
               <th className="px-4 py-3 font-medium">Contact</th>
+              <th className="px-4 py-3 font-medium">Enrolment</th>
               <th className="px-4 py-3 font-medium">Fee Status</th>
               <th className="px-4 py-3 font-medium">Pending</th>
               <th className="px-4 py-3 font-medium text-right">Actions</th>
@@ -268,7 +335,7 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
           <tbody className="divide-y">
             {filteredStudents.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
                   No students found.
                 </td>
               </tr>
@@ -276,10 +343,26 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
               filteredStudents.map((student, idx) => (
                 <tr key={student.id} className="hover:bg-muted/50 transition-colors">
                   <td className="px-4 py-3">{idx + 1}</td>
-                  <td className="px-4 py-3 font-medium">{student.name}</td>
+                  <td className="px-4 py-3 font-medium">
+                    {student.name}
+                    {student.reviewNote && (
+                      <span title={student.reviewNote} className="ml-1.5 text-amber-600">⚠</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">{student.parentName}</td>
                   <td className="px-4 py-3">{student.class}</td>
                   <td className="px-4 py-3">{student.contact || "-"}</td>
+                  <td className="px-4 py-3">
+                    {student.isActive ? (
+                      <Badge variant="success" className="text-xs">Active</Badge>
+                    ) : (
+                      <span title={student.leftReason ?? undefined}>
+                        <Badge variant="secondary" className="text-xs">
+                          Left{student.leftDate ? ` ${student.leftDate}` : ""}
+                        </Badge>
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${feeStatusConfig[student.feeStatus].color}`}>
                       {feeStatusConfig[student.feeStatus].label}
@@ -293,7 +376,27 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
                       </span>
                     ) : '-'}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    {student.isActive ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Mark as left the school"
+                        onClick={() => setLeaving(student)}
+                      >
+                        <UserMinus className="h-4 w-4" />
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Re-enrol student"
+                        disabled={busyId === student.id}
+                        onClick={() => onReactivate(student.id)}
+                      >
+                        <UserCheck className="h-4 w-4" />
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" asChild>
                       <Link href={`/students/${student.id}`}>View</Link>
                     </Button>
@@ -304,6 +407,40 @@ export function StudentListClient({ students }: { students: StudentListItem[] })
           </tbody>
         </table>
       </div>
+
+      {/* Mark as left */}
+      <Dialog open={!!leaving} onOpenChange={(open) => !open && setLeaving(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Mark {leaving?.name} as left</DialogTitle>
+            <DialogDescription>
+              The student stops counting towards enrolment and fee-pending totals.
+              Their payment history is kept and you can re-enrol them at any time.
+            </DialogDescription>
+          </DialogHeader>
+          <form action={onConfirmLeft} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="leftDate">Date of leaving</Label>
+              <Input
+                id="leftDate"
+                name="leftDate"
+                type="date"
+                defaultValue={new Date().toISOString().split("T")[0]}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="leftReason">Reason (optional)</Label>
+              <Input id="leftReason" name="leftReason" placeholder="Relocated, transferred, ..." />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setLeaving(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Mark as left</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

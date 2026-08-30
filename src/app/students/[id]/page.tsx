@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CreditCard } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { computeFeeStatus, formatCurrency, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +30,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
   }
 
   const totalPayments = student.payments.reduce((acc, curr) => acc + curr.amount, 0);
+  const fee = computeFeeStatus(student);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -45,7 +46,7 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl md:text-3xl font-bold tracking-tight truncate">{student.name}</h1>
               <Badge variant={student.isActive ? "success" : "secondary"}>
-                {student.isActive ? "Active" : "Inactive"}
+                {student.isActive ? "Active" : "Left school"}
               </Badge>
               {student.feeWaiver && (
                 <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
@@ -53,9 +54,24 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                 </span>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">Session: {student.session} • Class: {student.class}</p>
+            <p className="text-sm text-muted-foreground">
+              Session: {student.session} • Class: {student.class}
+              {student.rollNumber ? ` • Roll ${student.rollNumber}` : ""}
+            </p>
+            {!student.isActive && (
+              <p className="text-sm text-slate-600 mt-1">
+                Left on {formatDate(student.leftDate)}
+                {student.leftReason ? ` — ${student.leftReason}` : ""}
+              </p>
+            )}
           </div>
         </div>
+
+        {student.reviewNote && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <span className="font-medium">Needs review:</span> {student.reviewNote}
+          </div>
+        )}
         {/* Action buttons - stack on mobile */}
         <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
           <StudentDetailActions student={student} />
@@ -127,6 +143,20 @@ export default async function StudentDetailPage({ params }: { params: { id: stri
                 <p className="text-muted-foreground font-medium">Annual Fee Paid</p>
                 <p className={student.annualFeePaid >= student.annualFee ? "text-emerald-600 font-medium" : "text-amber-600 font-medium"}>
                   {formatCurrency(student.annualFeePaid)}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground font-medium">Months Unpaid</p>
+                <p className={fee.unpaidMonths.length ? "text-amber-600 font-medium" : "text-emerald-600 font-medium"}>
+                  {fee.unpaidMonths.length
+                    ? `${fee.unpaidMonths.length} — ${fee.unpaidMonths.map((m) => m.slice(0, 3)).join(", ")}`
+                    : "None"}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground font-medium">Total Outstanding</p>
+                <p className={fee.pendingAmount ? "text-amber-600 font-bold" : "text-emerald-600 font-bold"}>
+                  {student.feeWaiver ? "Waived" : formatCurrency(fee.pendingAmount)}
                 </p>
               </div>
             </div>

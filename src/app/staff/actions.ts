@@ -10,6 +10,8 @@ export async function addStaff(data: any) {
       role: data.role,
       salary: data.salary,
       perDayRate: data.perDayRate,
+      contact: data.contact || null,
+      joinDate: data.joinDate || null,
     }
   });
   revalidatePath("/staff");
@@ -23,6 +25,8 @@ export async function updateStaff(id: number, data: any) {
       role: data.role,
       salary: data.salary,
       perDayRate: data.perDayRate,
+      contact: data.contact || null,
+      joinDate: data.joinDate || null,
     }
   });
   revalidatePath("/staff");
@@ -66,4 +70,29 @@ export async function recordAttendance(data: any) {
     });
   }
   revalidatePath("/staff");
+}
+
+/** Mark a teacher or staff member as having left. Salary history is kept. */
+export async function markStaffLeft(id: number, leftDate: string, leftReason: string) {
+  await prisma.staff.update({
+    where: { id },
+    data: {
+      isActive: false,
+      leftDate: leftDate || new Date().toISOString().split("T")[0],
+      leftReason: leftReason || null,
+    },
+  });
+  revalidatePath("/staff");
+  revalidatePath("/reports");
+  revalidatePath("/");
+}
+
+export async function reactivateStaff(id: number) {
+  await prisma.staff.update({
+    where: { id },
+    data: { isActive: true, leftDate: null, leftReason: null },
+  });
+  revalidatePath("/staff");
+  revalidatePath("/reports");
+  revalidatePath("/");
 }

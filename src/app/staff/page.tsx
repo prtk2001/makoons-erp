@@ -13,7 +13,7 @@ export default async function StaffPage() {
     include: {
       attendance: true
     },
-    orderBy: { name: "asc" }
+    orderBy: [{ isActive: "desc" }, { name: "asc" }]
   });
 
   return (
