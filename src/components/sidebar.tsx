@@ -21,6 +21,7 @@ import {
   BarChart3,
   ClipboardCheck,
   LogOut,
+  Package,
 } from "lucide-react";
 
 const navigation = [
@@ -32,6 +33,7 @@ const navigation = [
   { name: "Transport", href: "/transport", icon: Bus },
   { name: "Services", href: "/services", icon: Cctv },
   { name: "Expenses", href: "/expenses", icon: Receipt },
+  { name: "Kits", href: "/kits", icon: Package },
   { name: "Staff & Salary", href: "/staff", icon: UserCog },
   { name: "Export Data", href: "/export", icon: Download },
   { name: "Settings", href: "/settings", icon: Settings },

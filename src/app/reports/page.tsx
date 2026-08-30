@@ -23,7 +23,7 @@ export default async function ReportsPage() {
   const due = monthsDueSoFar();
   const sessionStartYear = parseInt(session.slice(0, 4), 10);
 
-  const [students, expenses, staff, salaryRecords, studentAttendance, staffAttendance] =
+  const [students, expenses, kitOrders, staff, salaryRecords, studentAttendance, staffAttendance] =
     await Promise.all([
       prisma.student.findMany({
         where: { session },
@@ -39,6 +39,7 @@ export default async function ReportsPage() {
         orderBy: { name: "asc" },
       }),
       prisma.expense.findMany({ where: { session }, include: { monthly: true } }),
+      prisma.kitOrder.findMany({ where: { session } }),
       prisma.staff.findMany({ select: { id: true, name: true, role: true, salary: true, isActive: true } }),
       prisma.staffAttendance.findMany({ where: { session }, select: { month: true, salaryPaid: true, advancePaid: true } }),
       prisma.studentAttendance.groupBy({ by: ["studentId", "status"], where: { session }, _count: { _all: true } }),
@@ -119,7 +120,13 @@ export default async function ReportsPage() {
         )
       : { tuition: 0, transport: 0, cctv: 0, dayCare: 0, students: 0 };
 
-    const spend = isDue ? expenses.reduce((a, e) => a + expenseAmountFor(e, month), 0) : 0;
+    // Kits are bought in bulk; the spend lands in the month of the order.
+    const kitSpend = kitOrders
+      .filter((k) => bucketMonth(k.date, sessionStartYear) === month)
+      .reduce((a, k) => a + k.quantity * k.unitCost, 0);
+    const spend = isDue
+      ? expenses.reduce((a, e) => a + expenseAmountFor(e, month), 0) + kitSpend
+      : 0;
     const income = tuitionCollected + otherCollected + transport + cctv + dayCare;
 
     return {
@@ -192,6 +199,8 @@ export default async function ReportsPage() {
     activeStaff: staff.filter((s) => s.isActive).length,
     monthlySalaryBill: staff.filter((s) => s.isActive).reduce((a, s) => a + s.salary, 0),
     salaryPaid,
+    kitCost: kitOrders.reduce((a, k) => a + k.quantity * k.unitCost, 0),
+    kitsOrdered: kitOrders.reduce((a, k) => a + k.quantity, 0),
     onTransport: active.filter((s) => s.transportInfo).length,
     onCctv: active.filter((s) => s.cctvInfo).length,
     onDayCare: active.filter((s) => s.dayCareInfo).length,

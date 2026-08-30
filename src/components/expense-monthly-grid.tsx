@@ -84,9 +84,12 @@ export function ExpenseMonthlyGrid({ expenses }: { expenses: ExpenseRow[] }) {
       <CardHeader>
         <CardTitle>Month-by-month amounts</CardTitle>
         <CardDescription>
-          Click any cell to record what was actually spent that month. Blank cells fall back
-          to the default amount. Use <span className="font-medium">Raise</span> to apply a
-          percentage increase from a chosen month onwards.
+          Click any cell to record what was actually spent that month — electricity differs
+          every month, so type the real figure in. Blank cells fall back to the default.
+          <br />
+          To put the rent up 10% from September, press{" "}
+          <span className="font-medium">Raise %</span> on that row (far right of the table,
+          scroll across on a narrow screen), enter 10 and pick September.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -106,7 +109,7 @@ export function ExpenseMonthlyGrid({ expenses }: { expenses: ExpenseRow[] }) {
                   </th>
                 ))}
                 <th className="py-2 pl-2 text-right font-medium">Year</th>
-                <th className="py-2 pl-2"></th>
+                <th className="py-2 pl-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -158,20 +161,20 @@ export function ExpenseMonthlyGrid({ expenses }: { expenses: ExpenseRow[] }) {
                     <td className="py-1.5 pl-2 text-right font-medium tabular-nums">
                       {formatCurrency(rowTotal)}
                     </td>
-                    <td className="py-1.5 pl-2 text-right whitespace-nowrap">
+                    <td className="py-1.5 pl-3 text-right whitespace-nowrap">
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
-                        title="Raise by a percentage from a month"
+                        title="Increase this expense by a percentage from a chosen month"
                         onClick={() => setRaising(e)}
                       >
-                        <TrendingUp className="h-4 w-4" />
+                        <TrendingUp className="mr-1.5 h-3.5 w-3.5" /> Raise %
                       </Button>
                       {e.monthly.length > 0 && (
                         <Button
                           variant="ghost"
                           size="sm"
-                          title="Clear all month overrides"
+                          title="Clear the month-by-month figures and go back to the default"
                           onClick={async () => {
                             setBusy(true);
                             await clearExpenseMonths(e.id);

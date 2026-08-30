@@ -53,6 +53,7 @@ interface Props {
     cctvOutstanding: number; dayCareOutstanding: number;
     activeStudents: number; leftStudents: number; activeStaff: number;
     monthlySalaryBill: number; salaryPaid: number;
+    kitCost: number; kitsOrdered: number;
     onTransport: number; onCctv: number; onDayCare: number;
   };
   currentMonth: string;
@@ -569,6 +570,12 @@ export function ReportsClient({
                   {expenses.filter((e) => e.type !== "fixed").map((e) => (
                     <Line key={e.id} label={e.category} value={e.actualAmount ?? e.amount} muted />
                   ))}
+                </>
+              )}
+              {totals.kitCost > 0 && (
+                <>
+                  <div className="pt-2 text-xs uppercase tracking-wide text-muted-foreground">Kits</div>
+                  <Line label={`${totals.kitsOrdered} kits bought`} value={totals.kitCost} muted />
                 </>
               )}
               <div className="flex justify-between border-t pt-2 font-semibold">

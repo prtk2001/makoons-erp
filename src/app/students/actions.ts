@@ -34,10 +34,22 @@ export async function addStudent(formData: FormData) {
   const studentClass = formData.get("class") as string;
   const joinDate = formData.get("joinDate") as string;
   const registrationFee = parseFloat(formData.get("registrationFee") as string) || 0;
-  const annualFee = parseFloat(formData.get("annualFee") as string) || 0;
-  const monthlyFee = parseFloat(formData.get("monthlyFee") as string) || 0;
+  let annualFee = parseFloat(formData.get("annualFee") as string) || 0;
+  let monthlyFee = parseFloat(formData.get("monthlyFee") as string) || 0;
 
   const session = getCurrentSession();
+
+  // Fall back to the class's standard kit price and monthly fee when the form
+  // was left at zero, so a new admission does not silently get charged nothing.
+  if (!annualFee || !monthlyFee) {
+    const std = await prisma.classFee.findUnique({
+      where: { class_session: { class: studentClass, session } },
+    });
+    if (std) {
+      if (!annualFee) annualFee = std.kitPrice;
+      if (!monthlyFee) monthlyFee = std.monthlyFee;
+    }
+  }
   const registrationDate = new Date().toISOString();
 
   // Create student

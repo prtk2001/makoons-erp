@@ -265,3 +265,33 @@ model StudentAttendance {
   @@unique([studentId, date])
   @@index([date])
 }
+
+/// Standard fees for a class. New students inherit these; any student can still
+/// be charged something different on their own record.
+model ClassFee {
+  id         Int    @id @default(autoincrement())
+  class      String
+  session    String
+  kitPrice   Float  @default(0) // the annual charge, which pays for the kit
+  monthlyFee Float  @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([class, session])
+}
+
+/// A purchase of kits from a supplier. Counted as an expense in the month it
+/// was ordered; kits sold are derived from students who paid the annual charge.
+model KitOrder {
+  id       Int     @id @default(autoincrement())
+  session  String
+  class    String? // null when an order covers more than one class
+  quantity Int
+  unitCost Float
+  date     String
+  supplier String?
+  note     String?
+
+  createdAt DateTime @default(now())
+}
